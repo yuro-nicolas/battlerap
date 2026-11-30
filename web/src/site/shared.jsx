@@ -128,7 +128,7 @@ export function EmceeCard({ emcee, rank }) {
 }
 
 /** A horizontal, swipeable row with arrow buttons on wide screens. */
-export function Rail({ title, to, linkLabel = 'See all', children }) {
+export function Rail({ title, to, linkLabel = 'See all', icon = null, className = '', children }) {
   const track = useRef(null);
   const [edges, setEdges] = useState({ start: true, end: false });
   const update = () => {
@@ -146,9 +146,9 @@ export function Rail({ title, to, linkLabel = 'See all', children }) {
     el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   return (
-    <section className="rail">
+    <section className={`rail ${className}`}>
       <div className="rail-head">
-        <h2 className="section-title">{title}</h2>
+        <h2 className="section-title">{icon}{title}</h2>
         {to && <Link to={to} className="rail-link">{linkLabel}</Link>}
         <span className="rail-arrows">
           <button type="button" onClick={() => move(-1)} disabled={edges.start} aria-label={`Scroll ${title} left`}>‹</button>
