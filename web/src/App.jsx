@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import Queue from './Queue.jsx';
+import Emcees from './Emcees.jsx';
+import Activity from './Activity.jsx';
+
+const PAGES = { queue: 'Review queue', emcees: 'Emcees', activity: 'Activity' };
+
+function Login({ onLogin }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const me = await api('/auth/login', { method: 'POST', body: { username, password } });
+      onLogin(me.username);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login">
+      <form onSubmit={submit} className="card">
+        <h1>Battlerap Admin</h1>
+        <label>
+          Username
+          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus />
+        </label>
+        <label>
+          Password
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy || !username || !password}>{busy ? 'Logging in…' : 'Log in'}</button>
+      </form>
+    </main>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState(undefined); // undefined = checking, null = logged out
+  const [page, setPage] = useState('queue');
+
+  // Stable, so the pages' data loaders don't re-run on every render.
+  const onAuthError = useCallback((err) => {
+    if (err?.status === 401) setUser(null);
+  }, []);
+
+  useEffect(() => {
+    api('/auth/me').then((me) => setUser(me.username)).catch(() => setUser(null));
+  }, []);
+
+  if (user === undefined) return null;
+  if (!user) return <Login onLogin={setUser} />;
+
+  async function logout() {
+    await api('/auth/logout', { method: 'POST' });
+    setUser(null);
+  }
+
+  return (
+    <div className="shell">
+      <header className="top">
+        <strong className="brand">Battlerap</strong>
+        <nav>
+          {Object.entries(PAGES).map(([key, label]) => (
+            <button key={key} className={page === key ? 'tab active' : 'tab'} onClick={() => setPage(key)}>{label}</button>
+          ))}
+        </nav>
+        <span className="who">{user} · <button className="link" onClick={logout}>Log out</button></span>
+      </header>
+      <main className="content">
+        {page === 'queue' && <Queue onAuthError={onAuthError} />}
+        {page === 'emcees' && <Emcees onAuthError={onAuthError} />}
+        {page === 'activity' && <Activity onAuthError={onAuthError} />}
+      </main>
+    </div>
+  );
+}

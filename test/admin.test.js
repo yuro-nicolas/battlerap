@@ -1,0 +1,152 @@
+// Admin API test against a real Postgres. Runs only when TEST_DATABASE_URL is set;
+// it drops and recreates every table in that database.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import bcrypt from 'bcryptjs';
+
+const DB = process.env.TEST_DATABASE_URL;
+const skip = !DB && 'set TEST_DATABASE_URL to run';
+
+let server, base, db, cookie = '';
+
+async function api(method, path, body) {
+  const res = await fetch(base + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const setCookie = res.headers.get('set-cookie');
+  if (setCookie) cookie = setCookie.split(';')[0];
+  return { status: res.status, body: await res.json() };
+}
+
+async function addVideo(ytId, title, sides) {
+  const parsed = sides ? { format: '1v1', sides: sides.map((s) => s.map((name) => ({ name, emceeId: null }))), unknown: sides.flat() } : null;
+  const { rows } = await db.query(
+    `INSERT INTO videos (youtube_video_id, source_id, title, published_at, parse_status, parsed_json)
+     VALUES ($1, 1, $2, '2026-05-01', $3, $4) RETURNING id`,
+    [ytId, title, sides ? 'parsed' : 'needs_review', parsed],
+  );
+  return rows[0].id;
+}
+
+before(async () => {
+  if (skip) return;
+  process.env.DATABASE_URL = DB;
+  process.env.ADMIN_USERNAME = 'yuro';
+  process.env.ADMIN_PASSWORD_HASH = await bcrypt.hash('correct horse battery', 4);
+  process.env.JWT_SECRET = 'test-secret';
+  db = await import('../src/db.js');
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await db.query(await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+  await db.query(`INSERT INTO leagues (name, slug) VALUES ('FlipTop', 'fliptop')`);
+  await db.query(`INSERT INTO sources (league_id, channel_id, uploads_playlist_id) VALUES (1, 'UCx', 'UUx')`);
+  const { createApp } = await import('../server/app.js');
+  server = createApp().listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  if (skip) return;
+  server.close();
+  await db.pool.end();
+});
+
+test('admin routes need a login', { skip }, async () => {
+  assert.equal((await api('GET', '/api/admin/videos')).status, 401);
+  assert.equal((await api('POST', '/api/auth/login', { username: 'yuro', password: 'wrong' })).status, 401);
+  const ok = await api('POST', '/api/auth/login', { username: 'yuro', password: 'correct horse battery' });
+  assert.equal(ok.status, 200);
+  assert.equal((await api('GET', '/api/auth/me')).body.username, 'yuro');
+});
+
+test('approving a video creates the battle and emcee profiles', { skip }, async () => {
+  const vid = await addVideo('v1', 'FlipTop - Lhipkram vs Sur Henyo', [['Lhipkram'], ['Sur Henyo']]);
+  const res = await api('POST', `/api/admin/videos/${vid}/approve`);
+  assert.equal(res.status, 200);
+  const { rows } = await db.query(`SELECT e.display_name, e.slug, bp.side FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id ORDER BY side`);
+  assert.deepEqual(rows, [
+    { display_name: 'Lhipkram', slug: 'lhipkram', side: 1 },
+    { display_name: 'Sur Henyo', slug: 'sur-henyo', side: 2 },
+  ]);
+  assert.equal((await api('POST', `/api/admin/videos/${vid}/approve`)).status, 409);
+});
+
+test('a second battle reuses an emcee even with different spelling', { skip }, async () => {
+  const vid = await addVideo('v2', 'Motus Battle - SURHENYO vs NEWBIE', [['SURHENYO'], ['NEWBIE']]);
+  await api('POST', `/api/admin/videos/${vid}/approve`);
+  const { rows } = await db.query(`SELECT count(*)::int AS n FROM emcees`);
+  assert.equal(rows[0].n, 3); // Lhipkram, Sur Henyo, NEWBIE
+});
+
+test('a needs-review video can be approved with typed names', { skip }, async () => {
+  const vid = await addVideo('v3', 'Motus Battle - PISTOLERO | JERICHO vs DODONG SAYPA | BOSS BARS');
+  assert.equal((await api('POST', `/api/admin/videos/${vid}/approve`)).status, 400);
+  const res = await api('POST', `/api/admin/videos/${vid}/approve`, { sides: [['Pistolero', 'Jericho'], ['Dodong Saypa', 'Boss Bars']] });
+  assert.equal(res.status, 200);
+  const { rows } = await db.query(`SELECT format FROM battles WHERE id = $1`, [res.body.battleId]);
+  assert.equal(rows[0].format, '2v2');
+});
+
+test('bulk approve handles good and bad videos separately', { skip }, async () => {
+  const a = await addVideo('v4', 'A vs B', [['Alpha'], ['Bravo']]);
+  const b = await addVideo('v5', 'C vs C', [['Charlie'], ['charlie']]); // same emcee twice
+  const res = await api('POST', '/api/admin/videos/bulk-approve', { ids: [a, b] });
+  assert.equal(res.body.approved, 1);
+  assert.equal(res.body.failed.length, 1);
+  assert.match(res.body.failed[0].error, /twice/);
+});
+
+test('undo removes the battle and emcees left with no battles', { skip }, async () => {
+  const { rows } = await db.query(`SELECT id FROM videos WHERE youtube_video_id = 'v4'`);
+  const res = await api('POST', `/api/admin/videos/${rows[0].id}/unapprove`);
+  assert.deepEqual(res.body.removedEmcees.map((e) => e.display_name).sort(), ['Alpha', 'Bravo']);
+  const status = await db.query(`SELECT parse_status FROM videos WHERE id = $1`, [rows[0].id]);
+  assert.equal(status.rows[0].parse_status, 'parsed');
+});
+
+test('rename keeps the old spelling as an alias; merge moves battles', { skip }, async () => {
+  const list = (await api('GET', '/api/admin/emcees?q=newbie')).body;
+  const newbie = list[0];
+  assert.equal((await api('PATCH', `/api/admin/emcees/${newbie.id}`, { display_name: 'Newbie' })).status, 200);
+  const sur = (await api('GET', '/api/admin/emcees?q=sur')).body[0];
+  assert.equal((await api('PATCH', `/api/admin/emcees/${newbie.id}`, { display_name: 'Sur Henyo' })).status, 409);
+
+  // Newbie battled Sur Henyo, so they can't be the same person.
+  assert.equal((await api('POST', '/api/admin/emcees/merge', { keepId: sur.id, mergeId: newbie.id })).status, 409);
+
+  // A real duplicate: "Lhipkram Jr" is a typo profile of Lhipkram.
+  const vid = await addVideo('v6', 'Lhipkram Jr vs Delta', [['Lhipkram Jr'], ['Delta']]);
+  await api('POST', `/api/admin/videos/${vid}/approve`);
+  const lhip = (await api('GET', '/api/admin/emcees?q=lhipkram')).body;
+  const keep = lhip.find((e) => e.display_name === 'Lhipkram');
+  const dupe = lhip.find((e) => e.display_name === 'Lhipkram Jr');
+  const merged = await api('POST', '/api/admin/emcees/merge', { keepId: keep.id, mergeId: dupe.id });
+  assert.equal(merged.body.battlesMoved, 1);
+  const after = (await api('GET', '/api/admin/emcees?q=jr')).body;
+  assert.equal(after.length, 1); // found through the kept alias
+  assert.equal(after[0].display_name, 'Lhipkram');
+  assert.equal(after[0].battles, 2);
+});
+
+test('queue lists and counts by status, and every change is logged', { skip }, async () => {
+  const counts = (await api('GET', '/api/admin/videos/counts')).body;
+  assert.equal(counts.approved, 4);
+  assert.equal(counts.parsed, 2);
+  const list = (await api('GET', '/api/admin/videos?status=approved')).body;
+  assert.equal(list.total, 4);
+  assert.ok(list.items[0].battle_id);
+  // "new" tags are live: Alpha (from the undone battle) is unknown again, Delta is known.
+  const parsed = (await api('GET', '/api/admin/videos?status=parsed')).body.items;
+  assert.deepEqual(parsed.find((v) => v.title === 'A vs B').unknown, ['Alpha', 'Bravo']);
+  await addVideo('v7', 'Delta vs Echo', [['Delta'], ['Echo']]);
+  const fresh = (await api('GET', '/api/admin/videos?status=parsed')).body.items.find((v) => v.title === 'Delta vs Echo');
+  assert.deepEqual(fresh.unknown, ['Echo']);
+  const knownOnly = (await api('GET', '/api/admin/videos?status=parsed&unknown=none')).body;
+  assert.equal(knownOnly.total, 0);
+  const audit = (await api('GET', '/api/admin/audit')).body;
+  assert.ok(audit.some((a) => a.action === 'merge'));
+  assert.ok(audit.some((a) => a.action === 'unapprove'));
+});

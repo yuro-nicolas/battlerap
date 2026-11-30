@@ -80,6 +80,30 @@ The end-to-end test uses a fake YouTube API and **wipes the database you point i
 - A battle result can't be saved without `result_source_url` (database constraint `result_needs_source`).
 - Videos are embedded, never re-hosted. Stored view counts are refreshed on a cycle.
 
+## Admin panel
+
+One-time setup:
+
+```bash
+npm install
+npm --prefix web install
+npm run migrate
+npm run set-admin-password   # asks for a password, writes the login to .env
+```
+
+Then run the API and the web app in two terminals:
+
+```bash
+npm run api    # http://localhost:3001
+npm run web    # http://localhost:5173  ← open this one
+```
+
+- **Review queue.** *To approve* holds battles whose names were read. Fix a name in the box if needed, then press Approve or Enter. Tick rows and use **Approve as read** to approve many at once. *Needs review* has titles the parser couldn't read: type the names (`A vs B`, `A & B vs C & D`) or mark it not a battle.
+- Approving creates the battle and any emcee profiles that don't exist yet. Names are matched loosely, so `SURHENYO` joins `Sur Henyo`.
+- **Undo** on an approved battle removes it, plus any emcee left with no battles.
+- **Emcees.** Rename a profile (the old spelling stays as an alias), or tick two profiles to merge a duplicate. Two emcees who battled each other can't be merged.
+- **Activity** lists your last 100 changes.
+
 ## Next
 
-Admin login and the review queue, then the public pages (battle archive, emcee profiles, league pages, search).
+The public pages: battle archive, emcee profiles, league pages and search.

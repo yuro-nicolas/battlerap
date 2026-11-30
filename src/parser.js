@@ -35,7 +35,7 @@ function splitSide(text) {
     .filter(Boolean);
 }
 
-function formatFor(sides) {
+export function formatFor(sides) {
   if (sides.length > 2) return 'multi';
   const [a, b] = sides.map((s) => s.length);
   if (a !== b) return 'other';

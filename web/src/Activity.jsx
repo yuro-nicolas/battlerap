@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+
+function describe(a) {
+  const after = a.after_json || {};
+  const before = a.before_json || {};
+  switch (a.action) {
+    case 'approve': {
+      const names = (after.sides || []).map((s) => s.map((p) => p.name).join(' & ')).join(' vs ');
+      return `Approved ${names}`;
+    }
+    case 'unapprove': return `Undid an approval${after.removed_emcees?.length ? ` (removed ${after.removed_emcees.map((e) => e.display_name).join(', ')})` : ''}`;
+    case 'set_status': return `Moved a video from ${before.parse_status} to ${after.parse_status}`;
+    case 'rename': return `Renamed ${before.display_name} to ${after.display_name}`;
+    case 'merge': return `Merged ${before.merged?.display_name} into ${after.kept} (${after.battles_moved} battles)`;
+    default: return a.action;
+  }
+}
+
+export default function Activity({ onAuthError }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { api('/admin/audit').then(setRows).catch(onAuthError); }, [onAuthError]);
+  return (
+    <section>
+      <p className="hint">Your last 100 changes.</p>
+      <table className="list">
+        <thead><tr><th>When</th><th>What</th></tr></thead>
+        <tbody>
+          {rows.map((a) => (
+            <tr key={a.id}>
+              <td className="when">{new Date(a.created_at).toLocaleString('en-PH')}</td>
+              <td>{describe(a)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length === 0 && <p className="empty">No changes yet.</p>}
+    </section>
+  );
+}
