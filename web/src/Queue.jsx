@@ -139,8 +139,36 @@ export default function Queue({ onAuthError }) {
     setBulkBusy(true);
     try {
       const res = await api('/admin/videos/bulk-approve', { method: 'POST', body: { ids: [...selected] } });
-      const failed = res.failed.length ? ` ${res.failed.length} skipped: ${res.failed[0].error}${res.failed.length > 1 ? '…' : ''}` : '';
+      const failed = res.failed.length ? ` ${res.failed.length} skipped: ${res.failed[0].error}.` : '';
       flash(`Approved ${res.approved}.${failed}`, res.failed.length ? 'warn' : 'ok');
+      await load();
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function approveAll() {
+    const leagueName = leagues.find((l) => String(l.id) === String(league))?.name;
+    const scope = [
+      leagueName && `league: ${leagueName}`,
+      search && `search: "${search}"`,
+      knownOnly && 'only battles with no new names',
+    ].filter(Boolean).join(', ');
+    const ok = window.confirm(
+      `Approve all ${data.total.toLocaleString()} battles${scope ? ` (${scope})` : ''} exactly as read?\n\n`
+      + 'Each one can still be undone from the Approved tab.',
+    );
+    if (!ok) return;
+    setBulkBusy(true);
+    try {
+      const res = await api('/admin/videos/approve-all', {
+        method: 'POST',
+        body: { league: league || undefined, q: search || undefined, unknown: knownOnly ? 'none' : undefined },
+      });
+      const failed = res.failed.length ? ` ${res.failed.length} skipped (they stay here to fix by hand).` : '';
+      flash(`Approved ${res.approved.toLocaleString()} battles and created ${res.createdEmcees.toLocaleString()} emcee profiles.${failed}`, res.failed.length ? 'warn' : 'ok');
       await load();
     } catch (err) {
       onError(err);
@@ -186,6 +214,11 @@ export default function Queue({ onAuthError }) {
         <form onSubmit={(e) => { e.preventDefault(); setSearch(q); setPage(1); }}>
           <input type="search" placeholder="Search titles" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
+        {status === 'parsed' && data.total > 0 && (
+          <button className="primary approve-all" disabled={bulkBusy} onClick={approveAll}>
+            {bulkBusy ? 'Approving…' : `Approve all ${data.total.toLocaleString()}`}
+          </button>
+        )}
         {status === 'parsed' && (
           <label className="inline">
             <input type="checkbox" checked={knownOnly} onChange={(e) => { setKnownOnly(e.target.checked); setPage(1); }} />

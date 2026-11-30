@@ -216,3 +216,126 @@ export async function mergeEmcees(client, keepId, mergeId) {
   await audit(client, 'merge', 'emcee', keepId, { merged: merge }, { kept: keep.display_name, battles_moved: moved.rowCount });
   return { battlesMoved: moved.rowCount };
 }
+
+/**
+ * Approves many parsed videos with a handful of queries instead of ~10 per video.
+ * Videos that can't be approved as read (fewer than two sides, the same emcee twice)
+ * are skipped and reported. Runs inside the caller's transaction.
+ */
+export async function bulkApproveVideos(client, videoIds) {
+  const { rows: videos } = await client.query(
+    `SELECT v.id, v.title, v.published_at, v.parsed_json, s.league_id
+     FROM videos v LEFT JOIN sources s ON s.id = v.source_id
+     WHERE v.id = ANY($1) AND v.parse_status = 'parsed'
+     FOR UPDATE OF v`,
+    [videoIds],
+  );
+
+  // 1. Decide which videos can go through, and collect every name.
+  const ok = [];
+  const failed = [];
+  for (const v of videos) {
+    const sides = cleanSides(sidesFromParsed(v.parsed_json));
+    if (!sides || sides.length > 10) {
+      failed.push({ id: v.id, error: 'needs at least two sides with a name each' });
+      continue;
+    }
+    const norms = sides.flat().map(normalizeAlias);
+    if (norms.some((n) => !n)) {
+      failed.push({ id: v.id, error: 'has a name with no letters or numbers' });
+      continue;
+    }
+    if (new Set(norms).size !== norms.length) {
+      failed.push({ id: v.id, error: 'has the same emcee twice' });
+      continue;
+    }
+    ok.push({ ...v, sides });
+  }
+  if (!ok.length) return { approved: 0, failed, createdEmcees: 0 };
+
+  // 2. Find existing emcees by alias; create the rest in one go.
+  const nameByNorm = new Map();
+  for (const v of ok) for (const name of v.sides.flat()) {
+    const n = normalizeAlias(name);
+    if (!nameByNorm.has(n)) nameByNorm.set(n, name); // first spelling seen becomes the display name
+  }
+  const { rows: existing } = await client.query(
+    'SELECT normalized_alias, emcee_id FROM emcee_aliases WHERE normalized_alias = ANY($1)',
+    [[...nameByNorm.keys()]],
+  );
+  const emceeByNorm = new Map(existing.map((r) => [r.normalized_alias, r.emcee_id]));
+  const missing = [...nameByNorm.entries()].filter(([n]) => !emceeByNorm.has(n));
+
+  if (missing.length) {
+    const { rows: slugRows } = await client.query('SELECT slug FROM emcees');
+    const taken = new Set(slugRows.map((r) => r.slug));
+    const newEmcees = missing.map(([norm, name]) => {
+      const base = slugify(name);
+      let slug = base;
+      for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
+      taken.add(slug);
+      return { norm, name, slug };
+    });
+    const { rows: created } = await client.query(
+      `INSERT INTO emcees (display_name, slug)
+       SELECT r.name, r.slug FROM jsonb_to_recordset($1::jsonb) AS r(name text, slug text)
+       RETURNING id, slug`,
+      [JSON.stringify(newEmcees)],
+    );
+    const idBySlug = new Map(created.map((r) => [r.slug, r.id]));
+    for (const e of newEmcees) emceeByNorm.set(e.norm, idBySlug.get(e.slug));
+    await client.query(
+      `INSERT INTO emcee_aliases (emcee_id, alias, normalized_alias)
+       SELECT r.emcee_id, r.alias, r.norm FROM jsonb_to_recordset($1::jsonb) AS r(emcee_id int, alias text, norm text)`,
+      [JSON.stringify(newEmcees.map((e) => ({ emcee_id: emceeByNorm.get(e.norm), alias: e.name, norm: e.norm })))],
+    );
+  }
+
+  // 3. Battles, participants, video statuses and audit rows, each in one statement.
+  const { rows: battles } = await client.query(
+    `INSERT INTO battles (league_id, title, format, battle_date, video_id)
+     SELECT r.league_id, r.title, r.format, r.published_at::date, r.video_id
+     FROM jsonb_to_recordset($1::jsonb) AS r(league_id int, title text, format text, published_at timestamptz, video_id int)
+     RETURNING id, video_id`,
+    [JSON.stringify(ok.map((v) => ({
+      league_id: v.league_id, title: v.title, format: formatFor(v.sides), published_at: v.published_at, video_id: v.id,
+    })))],
+  );
+  const battleByVideo = new Map(battles.map((b) => [b.video_id, b.id]));
+
+  const participants = [];
+  const updates = [];
+  const audits = [];
+  for (const v of ok) {
+    const battleId = battleByVideo.get(v.id);
+    const resolved = v.sides.map((side, i) => side.map((name) => {
+      const emceeId = emceeByNorm.get(normalizeAlias(name));
+      participants.push({ battle_id: battleId, emcee_id: emceeId, side: i + 1 });
+      return { name, emceeId };
+    }));
+    updates.push({ id: v.id, parsed_json: { format: formatFor(v.sides), sides: resolved, unknown: [] } });
+    audits.push({
+      entity_id: v.id,
+      before_json: { parse_status: 'parsed', parsed_json: v.parsed_json },
+      after_json: { battle_id: battleId, sides: resolved, bulk: true },
+    });
+  }
+  await client.query(
+    `INSERT INTO battle_participants (battle_id, emcee_id, side)
+     SELECT r.battle_id, r.emcee_id, r.side FROM jsonb_to_recordset($1::jsonb) AS r(battle_id int, emcee_id int, side int)`,
+    [JSON.stringify(participants)],
+  );
+  await client.query(
+    `UPDATE videos v SET parse_status = 'approved', parsed_json = r.parsed_json
+     FROM jsonb_to_recordset($1::jsonb) AS r(id int, parsed_json jsonb) WHERE v.id = r.id`,
+    [JSON.stringify(updates)],
+  );
+  await client.query(
+    `INSERT INTO audit_log (action, entity, entity_id, before_json, after_json)
+     SELECT 'approve', 'video', r.entity_id, r.before_json, r.after_json
+     FROM jsonb_to_recordset($1::jsonb) AS r(entity_id int, before_json jsonb, after_json jsonb)`,
+    [JSON.stringify(audits)],
+  );
+
+  return { approved: ok.length, failed, createdEmcees: missing.length };
+}

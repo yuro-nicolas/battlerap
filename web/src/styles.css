@@ -67,6 +67,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .tabs .tab.active .count { color: #cfcfca; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .filters input[type='search'] { width: 260px; }
+.approve-all { order: 9; margin-left: auto; }
 .inline { display: inline-flex; align-items: center; gap: 6px; }
 .hint { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
 .bulkbar { position: sticky; top: 52px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; background: #fff7e6; border: 1px solid #f0d9a8; border-radius: var(--radius); }

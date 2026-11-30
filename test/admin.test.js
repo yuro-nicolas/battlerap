@@ -150,3 +150,32 @@ test('queue lists and counts by status, and every change is logged', { skip }, a
   assert.ok(audit.some((a) => a.action === 'merge'));
   assert.ok(audit.some((a) => a.action === 'unapprove'));
 });
+
+test('approve all respects the filters and creates each emcee once', { skip }, async () => {
+  await addVideo('v8', 'Foxtrot vs Golf', [['Foxtrot'], ['Golf']]);
+  await addVideo('v9', 'FOXTROT vs Hotel', [['FOXTROT'], ['Hotel']]); // same emcee, different case
+  await addVideo('v10', 'Golf vs Golf', [['Golf'], ['golf']]); // can't be approved as read
+
+  // With "no new names", nothing qualifies yet: every parsed row has a new name.
+  const none = await api('POST', '/api/admin/videos/approve-all', { unknown: 'none' });
+  assert.equal(none.status, 400);
+
+  const res = await api('POST', '/api/admin/videos/approve-all', {});
+  assert.equal(res.status, 200);
+  const before = 4; // approved by the earlier tests
+  const counts = (await api('GET', '/api/admin/videos/counts')).body;
+  assert.equal(counts.approved, before + res.body.approved);
+  assert.ok(res.body.failed.some((f) => /twice/.test(f.error)));
+  assert.equal(counts.parsed, res.body.failed.length);
+
+  const fox = (await api('GET', '/api/admin/emcees?q=foxtrot')).body;
+  assert.equal(fox.length, 1);
+  assert.equal(fox[0].display_name, 'Foxtrot'); // older video's spelling wins
+  assert.equal(fox[0].battles, 2);
+
+  // A bulk-approved battle can be undone like any other.
+  const { rows } = await db.query(`SELECT id FROM videos WHERE youtube_video_id = 'v9'`);
+  assert.equal((await api('POST', `/api/admin/videos/${rows[0].id}/unapprove`)).status, 200);
+  const hotel = (await api('GET', '/api/admin/emcees?q=hotel')).body;
+  assert.equal(hotel.length, 0);
+});
