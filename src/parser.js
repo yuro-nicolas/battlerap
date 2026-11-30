@@ -6,9 +6,10 @@ const NOT_BATTLE = new RegExp(
     'trailer', 'teaser', 'highlights?', 'announcement', 'behind the scenes', 'bts', 'recap',
     'interview', 'podcast', 'live ?stream', 'promo', 'sound ?check', 'write ?off',
     'video flyer', 'flyer', 'anygma machine', 'silip', 'tournament', 'roster', 'reveal',
-    'tribute', 'anniversary', 'party', 'abangan', 'live in',
+    'tribute', 'anniversary', 'party', 'abangan', 'live in', 'warns',
   ].join('|') + ')\\b|#\\w', 'i',
 );
+const TRAILING_VENUE = /\s+(?:(?:fliptop|motus|sunugan)\b.*|sa\s+\S.*)$/i;
 const VS = /\s+(?:vs\.?|versus)\s+/i;
 const SIDE_SPLIT = /\s*(?:&|\/|,|\band\b|\+)\s*/i;
 
@@ -71,8 +72,13 @@ export function parseTitle(title, pattern = null) {
 
   // First side: drop a league/event prefix like "FlipTop - " or "Motus: ".
   parts[0] = parts[0].split(/\s+-\s+|:\s+/).pop();
-  // Last side: drop a trailing " - Event name".
-  parts[parts.length - 1] = parts.at(-1).split(/\s+-\s+/)[0];
+  // Last side: drop what follows the name, such as " - Event name", "  Sunugan sa Barracks"
+  // (a double space), " sa Dream Court" (Tagalog "at <venue>") or a trailing league name.
+  parts[parts.length - 1] = parts.at(-1)
+    .split(/\s+-\s+/)[0]
+    .split(/\s{2,}/)[0]
+    .replace(TRAILING_VENUE, '')
+    .trim();
 
   // Two sides can be teams ("A & B vs C & D"). In a multi-way battle each side is one emcee.
   const sides = parts.length === 2 ? parts.map(splitSide) : parts.map((p) => [p.trim()]);

@@ -75,3 +75,19 @@ test('real Motus titles', () => {
   assert.deepEqual(parseTitle("Motus Battle - D'PROFF vs 7K").sides, [["D'PROFF"], ['7K']]);
   assert.deepEqual(parseTitle('Motus Battle - DEN-O vs KENJIE').sides, [['DEN-O'], ['KENJIE']]);
 });
+
+test('real Sunugan titles, including venue suffixes', () => {
+  const cases = [
+    ['SUNUGAN - POSE & M STAR vs WAYAN & JUAN MAKATA (Dalwang Are Finals)', [['POSE', 'M STAR'], ['WAYAN', 'JUAN MAKATA']]],
+    ['Sunugan - Dabid / Kuya Wise vs Pose / M Star ( Dalwang Are )', [['Dabid', 'Kuya Wise'], ['Pose', 'M Star']]],
+    ['LESCO vs TANIKALA  -  SUNUGAN', [['LESCO'], ['TANIKALA']]],
+    ['AKT vs Tulala  - Sunugan sa Dream Court (June 6, Lipa City Batangas)', [['AKT'], ['Tulala']]],
+    ['AKT vs Tulala sa Dream Court', [['AKT'], ['Tulala']]],
+    ['CHIVA vs. $hintaro Sunugan sa Barracks (ILOILO CITY)', [['CHIVA'], ['$hintaro']]],
+    ['DREI vs. BRAE  Sunugan sa Barracks (Iloilo City)', [['DREI'], ['BRAE']]],
+    ['Yelnats vs. Krystian Sunugan sa Barracks (Iloilo City)', [['Yelnats'], ['Krystian']]],
+    ['Gerald Bato vs Jeks BSTRD  (Barracks. Iloilo City)', [['Gerald Bato'], ['Jeks BSTRD']]],
+  ];
+  for (const [title, sides] of cases) assert.deepEqual(parseTitle(title).sides, sides, title);
+  assert.deepEqual(parseTitle('Damsa (One Punch Man) warns Maxy Presko'), { status: 'not_battle' });
+});
