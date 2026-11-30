@@ -3,12 +3,18 @@
 
 const NOT_BATTLE = new RegExp(
   '\\b(' + [
+    // general
     'trailer', 'teaser', 'highlights?', 'announcement', 'behind the scenes', 'bts', 'recap',
-    'interview', 'podcast', 'live ?stream', 'promo', 'sound ?check', 'write ?off',
-    'video flyer', 'flyer', 'anygma machine', 'silip', 'tournament', 'roster', 'reveal',
-    'tribute', 'anniversary', 'party', 'abangan', 'live in', 'warns',
+    'interviews?', 'podcast', 'live', 'promo', 'sound ?check', 'write ?off', 'video flyer', 'flyer',
+    'tournament', 'roster', 'reveal', 'tribute', 'anniversary', 'party', 'festival', 'radio', 'mix',
+    'analysis', 'wins?', 'warns', 'clashes', 'tryouts?', 'hip ?hop history', 'hosts',
+    // league shows and segments
+    'anygma machine', 'silip', 'abangan', 'unggoy? ?yan', 'alyas', 'flipsides', 'salitang ugat',
+    'tutok', 'kalye', 'kumu',
   ].join('|') + ')\\b|#\\w', 'i',
 );
+// Battles that aren't rap battles. Checked even when the title has "vs".
+const NOT_RAP = /\bbeat ?box/i;
 const TRAILING_VENUE = /\s+(?:(?:fliptop|motus|sunugan)\b.*|sa\s+\S.*)$/i;
 const VS = /\s+(?:vs\.?|versus)\s+/i;
 const SIDE_SPLIT = /\s*(?:&|\/|,|\band\b|\+)\s*/i;
@@ -63,6 +69,8 @@ export function parseTitle(title, pattern = null) {
     const sides = [splitSide(m.groups.a), splitSide(m.groups.b)];
     return { status: 'parsed', sides, format: formatFor(sides) };
   }
+
+  if (NOT_RAP.test(title)) return { status: 'not_battle' };
 
   const t = stripSuffixes(title);
   const parts = t.split(VS);

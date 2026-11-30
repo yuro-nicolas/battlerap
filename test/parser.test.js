@@ -91,3 +91,20 @@ test('real Sunugan titles, including venue suffixes', () => {
   for (const [title, sides] of cases) assert.deepEqual(parseTitle(title).sides, sides, title);
   assert.deepEqual(parseTitle('Damsa (One Punch Man) warns Maxy Presko'), { status: 'not_battle' });
 });
+
+test('more real non-battle titles across leagues', () => {
+  for (const t of [
+    'FlipTop - Invictus UnggoYan',
+    'FlipTop - Pistolero UnggoyYan 3',
+    'Alyas - Bassilyo | FlipTop',
+    'FlipSides - Khen Magat',
+    'Salitang Ugat - Asser | FlipTop',
+    'FlipTop Tutok - Bwelta Balentong 11 (Part 2)',
+    'FlipTop - Ahon 9, Day 1 Post-Battle Interviews',
+    'Smugglaz [LIVE] @ The FlipTop Festival 2020',
+    'Sunugan Kalye - PISTOLERO',
+    'Sunugan Sa Kumu Season 2 | Damsa',
+    'Righteous One WINS! Epic Battle Analysis',
+    'FlipTop - 1 on 1 on 1 (3-way) Beatbox Battle',
+  ]) assert.deepEqual(parseTitle(t), { status: 'not_battle' }, t);
+});
