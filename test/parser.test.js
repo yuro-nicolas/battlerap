@@ -65,3 +65,13 @@ test('multi-way battles get one emcee per side', () => {
   assert.deepEqual(r.sides, [['GL'], ['3rdy'], ['Bagsik'], ['Keelan'], ['Atoms']]);
   assert.equal(r.format, 'multi');
 });
+
+test('trailing hashtags are not part of a name', () => {
+  const r = parseTitle('RYUJIN vs DRAGNIEL  #motus #rapbattle #tryouts #live');
+  assert.deepEqual(r.sides, [['RYUJIN'], ['DRAGNIEL']]);
+});
+
+test('real Motus titles', () => {
+  assert.deepEqual(parseTitle("Motus Battle - D'PROFF vs 7K").sides, [["D'PROFF"], ['7K']]);
+  assert.deepEqual(parseTitle('Motus Battle - DEN-O vs KENJIE').sides, [['DEN-O'], ['KENJIE']]);
+});
