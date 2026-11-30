@@ -1,0 +1,152 @@
+-- Battlerap schema (Phase 1)
+-- Public tables hold approved data. `videos` and `submissions` are staging tables.
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE TABLE IF NOT EXISTS leagues (
+  id            SERIAL PRIMARY KEY,
+  name          TEXT NOT NULL,
+  slug          TEXT NOT NULL UNIQUE,
+  region        TEXT,
+  city          TEXT,
+  lat           DOUBLE PRECISION,
+  lng           DOUBLE PRECISION,
+  logo_url      TEXT,
+  founded_year  INT,
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sources (
+  id                   SERIAL PRIMARY KEY,
+  league_id            INT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+  platform             TEXT NOT NULL DEFAULT 'youtube' CHECK (platform IN ('youtube')),
+  channel_id           TEXT NOT NULL UNIQUE,
+  channel_title        TEXT,
+  uploads_playlist_id  TEXT NOT NULL,
+  title_pattern        TEXT,          -- regex with named groups (?<a>…) and (?<b>…); NULL = default pattern
+  last_checked_at      TIMESTAMPTZ,
+  active               BOOLEAN NOT NULL DEFAULT true,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS emcees (
+  id            SERIAL PRIMARY KEY,
+  display_name  TEXT NOT NULL,
+  slug          TEXT NOT NULL UNIQUE,
+  hometown      TEXT,
+  active_since  INT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS emcee_aliases (
+  id                SERIAL PRIMARY KEY,
+  emcee_id          INT NOT NULL REFERENCES emcees(id) ON DELETE CASCADE,
+  alias             TEXT NOT NULL,
+  normalized_alias  TEXT NOT NULL UNIQUE
+);
+CREATE INDEX IF NOT EXISTS emcee_aliases_trgm ON emcee_aliases USING gin (normalized_alias gin_trgm_ops);
+
+CREATE TABLE IF NOT EXISTS events (
+  id          SERIAL PRIMARY KEY,
+  league_id   INT REFERENCES leagues(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL,
+  date        DATE,
+  venue       TEXT,
+  city        TEXT,
+  lat         DOUBLE PRECISION,
+  lng         DOUBLE PRECISION,
+  poster_url  TEXT,
+  source_url  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tournaments (
+  id          SERIAL PRIMARY KEY,
+  league_id   INT REFERENCES leagues(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL,
+  year        INT,
+  status      TEXT NOT NULL DEFAULT 'ongoing' CHECK (status IN ('upcoming', 'ongoing', 'finished')),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tournament_matches (
+  id             SERIAL PRIMARY KEY,
+  tournament_id  INT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+  round          INT NOT NULL,
+  position       INT NOT NULL,
+  next_match_id  INT REFERENCES tournament_matches(id) ON DELETE SET NULL,
+  UNIQUE (tournament_id, round, position)
+);
+
+CREATE TABLE IF NOT EXISTS videos (
+  id                  SERIAL PRIMARY KEY,
+  youtube_video_id    TEXT NOT NULL UNIQUE,
+  source_id           INT REFERENCES sources(id) ON DELETE SET NULL,
+  title               TEXT NOT NULL,
+  description         TEXT,
+  published_at        TIMESTAMPTZ,
+  thumbnail_url       TEXT,
+  view_count          BIGINT,
+  stats_refreshed_at  TIMESTAMPTZ,
+  parse_status        TEXT NOT NULL DEFAULT 'needs_review'
+                      CHECK (parse_status IN ('parsed', 'needs_review', 'not_battle', 'approved', 'rejected')),
+  parsed_json         JSONB,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS videos_status ON videos (parse_status);
+
+CREATE TABLE IF NOT EXISTS battles (
+  id                   SERIAL PRIMARY KEY,
+  league_id            INT REFERENCES leagues(id) ON DELETE SET NULL,
+  event_id             INT REFERENCES events(id) ON DELETE SET NULL,
+  tournament_match_id  INT REFERENCES tournament_matches(id) ON DELETE SET NULL,
+  title                TEXT NOT NULL,
+  format               TEXT NOT NULL DEFAULT '1v1',
+  battle_date          DATE,
+  video_id             INT UNIQUE REFERENCES videos(id) ON DELETE SET NULL,
+  winner_side          SMALLINT,
+  result_source_url    TEXT,
+  status               TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'hidden')),
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- Decision: a result is only stored with proof.
+  CONSTRAINT result_needs_source CHECK (winner_side IS NULL OR result_source_url IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS battle_participants (
+  battle_id  INT NOT NULL REFERENCES battles(id) ON DELETE CASCADE,
+  emcee_id   INT NOT NULL REFERENCES emcees(id) ON DELETE CASCADE,
+  side       SMALLINT NOT NULL,
+  PRIMARY KEY (battle_id, emcee_id)
+);
+
+CREATE TABLE IF NOT EXISTS submissions (
+  id            SERIAL PRIMARY KEY,
+  type          TEXT NOT NULL CHECK (type IN ('event', 'result', 'battle', 'league', 'emcee', 'correction', 'removal')),
+  payload_json  JSONB NOT NULL,
+  image_url     TEXT,
+  contact       TEXT,
+  ip_hash       TEXT,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  admin_note    TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id           SERIAL PRIMARY KEY,
+  action       TEXT NOT NULL,
+  entity       TEXT NOT NULL,
+  entity_id    INT,
+  before_json  JSONB,
+  after_json   JSONB,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Checks kept separate so re-running this file updates databases created by earlier versions.
+-- A side number goes up to 10 to allow multi-way battles ("A vs B vs C vs D vs E").
+ALTER TABLE battles DROP CONSTRAINT IF EXISTS battles_format_check;
+ALTER TABLE battles ADD CONSTRAINT battles_format_check CHECK (format IN ('1v1', '2v2', '3v3', 'multi', 'other'));
+ALTER TABLE battles DROP CONSTRAINT IF EXISTS battles_winner_side_check;
+ALTER TABLE battles ADD CONSTRAINT battles_winner_side_check CHECK (winner_side BETWEEN 1 AND 10);
+ALTER TABLE battle_participants DROP CONSTRAINT IF EXISTS battle_participants_side_check;
+ALTER TABLE battle_participants ADD CONSTRAINT battle_participants_side_check CHECK (side BETWEEN 1 AND 10);

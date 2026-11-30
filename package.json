@@ -1,0 +1,22 @@
+{
+  "name": "battlerap",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Battlerap: a database of Philippine battle rap",
+  "scripts": {
+    "migrate": "node scripts/migrate.js",
+    "seed": "node scripts/seed.js",
+    "add-source": "node scripts/add-source.js",
+    "collect": "node scripts/collect.js",
+    "reparse": "node scripts/reparse.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

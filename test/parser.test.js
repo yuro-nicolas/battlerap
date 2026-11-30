@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseTitle, normalizeAlias } from '../src/parser.js';
+
+// Sample titles in the shapes leagues commonly use. Replace with real ones as you collect them.
+const cases = [
+  ['FlipTop - Lhipkram vs Sur Henyo', [['Lhipkram'], ['Sur Henyo']], '1v1'],
+  ['FlipTop - Emcee One vs. Emcee Two (Ahon 15)', [['Emcee One'], ['Emcee Two']], '1v1'],
+  ['Motus Battle League - Alpha vs Bravo | Motus 7', [['Alpha'], ['Bravo']], '1v1'],
+  ['SUNUGAN: Alpha versus Bravo [Full Battle]', [['Alpha'], ['Bravo']], '1v1'],
+  ['FlipTop - Alpha/Bravo vs Charlie/Delta', [['Alpha', 'Bravo'], ['Charlie', 'Delta']], '2v2'],
+  ['Alpha & Bravo vs Charlie & Delta - Tag Team Night', [['Alpha', 'Bravo'], ['Charlie', 'Delta']], '2v2'],
+  ['Alpha vs Bravo & Charlie', [['Alpha'], ['Bravo', 'Charlie']], 'other'],
+];
+
+for (const [title, sides, format] of cases) {
+  test(`parses: ${title}`, () => {
+    const r = parseTitle(title);
+    assert.equal(r.status, 'parsed');
+    assert.deepEqual(r.sides, sides);
+    assert.equal(r.format, format);
+  });
+}
+
+test('flags trailers and promos as not battles', () => {
+  assert.deepEqual(parseTitle('FlipTop Ahon 15 Official Trailer'), { status: 'not_battle' });
+  assert.deepEqual(parseTitle('Motus 7 Highlights'), { status: 'not_battle' });
+});
+
+test('returns null for titles it cannot read', () => {
+  assert.equal(parseTitle('Behind the mic with our host'), null);
+  assert.equal(parseTitle(''), null);
+});
+
+test('uses a custom pattern when the source has one', () => {
+  const pattern = '^Round \\d+: (?<a>.+?) x (?<b>.+)$';
+  const r = parseTitle('Round 2: Alpha x Bravo', pattern);
+  assert.deepEqual(r.sides, [['Alpha'], ['Bravo']]);
+  assert.equal(parseTitle('Alpha vs Bravo', pattern), null);
+});
+
+test('normalizes aliases so spelling variants match', () => {
+  assert.equal(normalizeAlias('Sur Henyo'), 'surhenyo');
+  assert.equal(normalizeAlias('SurHenyo'), 'surhenyo');
+  assert.equal(normalizeAlias('Sur-Hényo'), 'surhenyo');
+});
+
+// Real FlipTop titles that aren't battles.
+test('real FlipTop non-battle titles', () => {
+  for (const t of [
+    'FlipTop - Bwelta Balentong 13 Video Flyer',
+    'FlipTop - Gubat 16 | Anygma Machine',
+    'FlipTop Silip - Zoning 19',
+    'FlipTop - Isabuhay Tournament 2026',
+    'FlipTop - Isabuhay 2025 Roster Reveal',
+    'FlipTop Isabuhay 2026 Semis - Sino gusto mong makalaban sa finals?#Poison13 #Keelan',
+    'FlipTop Jonas - Apat na Paningin | Abangan sa Second Sight 14 vs Saint Ice, April 26, 2025!',
+    'FlipTop - 15th Anniversary Party @ Hexa',
+    'FlipTop Sound Check - Pakusganay 9 | Presented by: The Tent @ Azuela Cove, Metro Davao',
+  ]) assert.deepEqual(parseTitle(t), { status: 'not_battle' }, t);
+});
+
+test('multi-way battles get one emcee per side', () => {
+  const r = parseTitle('FlipTop - GL vs 3rdy vs Bagsik vs Keelan vs Atoms');
+  assert.deepEqual(r.sides, [['GL'], ['3rdy'], ['Bagsik'], ['Keelan'], ['Atoms']]);
+  assert.equal(r.format, 'multi');
+});
