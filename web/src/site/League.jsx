@@ -15,9 +15,6 @@ function ChampionCard({ champ, titles }) {
         {titles > 1 && <span className="titles">{titles}× champion</span>}
         <span className="ecard-name">{champ.champion_name}</span>
       </span>
-      <span className="card-meta">
-        <span>{champ.year} champion{champ.runner_up_name ? `, beat ${champ.runner_up_name}` : ''}</span>
-      </span>
     </>
   );
   const label = `${champ.year} champion ${champ.champion_name}`;
