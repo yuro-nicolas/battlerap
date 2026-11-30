@@ -1,13 +1,29 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BattleCard, Pager, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
-
-function Name({ name, slug }) {
-  if (!name) return <span className="muted">Not recorded</span>;
-  return slug ? <Link to={`/emcees/${slug}`}>{name}</Link> : <span>{name}</span>;
-}
+import { BattleCard, Pager, Rail, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
 
 function initials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+}
+
+/** A champion in the tournament row: their latest battle as the picture, the year as the big number. */
+function ChampionCard({ champ, titles }) {
+  const body = (
+    <>
+      <span className="year-mark" aria-hidden="true">{champ.year}</span>
+      <span className="ecard-media">
+        <Thumb videoId={champ.cover?.youtube_video_id} src={champ.cover?.thumbnail_url} label={champ.champion_name} />
+        {titles > 1 && <span className="titles">{titles}× champion</span>}
+        <span className="ecard-name">{champ.champion_name}</span>
+      </span>
+      <span className="card-meta">
+        <span>{champ.year} champion{champ.runner_up_name ? `, beat ${champ.runner_up_name}` : ''}</span>
+      </span>
+    </>
+  );
+  const label = `${champ.year} champion ${champ.champion_name}`;
+  return champ.champion_slug
+    ? <Link to={`/emcees/${champ.champion_slug}`} className="ecard champ" aria-label={label}>{body}</Link>
+    : <div className="ecard champ" aria-label={label}>{body}</div>;
 }
 
 export default function League() {
@@ -21,7 +37,6 @@ export default function League() {
   if (!l) return <Status state={league} notFound="That league isn't in the archive." />;
   const b = battles.data;
   const tournament = l.tournament_name || 'Tournament';
-  const [latestChamp] = l.champions;
 
   // Count titles so multiple-time champions get noted.
   const titles = {};
@@ -78,37 +93,9 @@ export default function League() {
         )}
 
         {l.champions.length > 0 && (
-          <section className="champions">
-            <h2 className="section-title">{tournament} champions</h2>
-            <div className="champions-body">
-            {latestChamp && (
-              <p className="reigning">
-                <span className="reigning-label">{latestChamp.year} champion</span>
-                <span className="reigning-name"><Name name={latestChamp.champion_name} slug={latestChamp.champion_slug} /></span>
-                {latestChamp.runner_up_name && (
-                  <span className="reigning-runner">beat <Name name={latestChamp.runner_up_name} slug={latestChamp.runner_up_slug} /> in the final</span>
-                )}
-              </p>
-            )}
-            <table className="champ-table">
-              <thead>
-                <tr><th scope="col">Year</th><th scope="col">Champion</th><th scope="col">Runner-up</th></tr>
-              </thead>
-              <tbody>
-                {l.champions.map((c) => (
-                  <tr key={c.year}>
-                    <td className="champ-year">{c.year}</td>
-                    <td className="champ-name">
-                      <Name name={c.champion_name} slug={c.champion_slug} />
-                      {titles[c.champion_name] > 1 && <span className="titles">{titles[c.champion_name]}× champion</span>}
-                    </td>
-                    <td className="champ-runner"><Name name={c.runner_up_name} slug={c.runner_up_slug} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-          </section>
+          <Rail title={`${tournament} champions`}>
+            {l.champions.map((c) => <ChampionCard key={c.year} champ={c} titles={titles[c.champion_name]} />)}
+          </Rail>
         )}
 
         <section>

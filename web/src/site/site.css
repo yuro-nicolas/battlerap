@@ -514,26 +514,29 @@ a.person:hover .person-photo { box-shadow: 0 0 0 2px var(--text); }
 .person-name { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.375rem; line-height: 1.1; }
 .person-role { color: var(--muted); font-size: 0.9375rem; line-height: 1.3; }
 
-.champions { display: flex; flex-direction: column; gap: 18px; }
-.champions-body { display: grid; gap: 24px; }
-@media (min-width: 1000px) {
-  .champions-body { grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.3fr); gap: 48px; align-items: start; }
-  .champions-body .reigning { position: sticky; top: calc(var(--head) + 20px); }
+/* Champions row: the year sits over the top of each card, outlined like the Top 10 ranks */
+.rail-track > .ecard.champ { flex-basis: clamp(170px, 15vw, 220px); }
+.ecard.champ { position: relative; padding-top: 30px; }
+.year-mark {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  z-index: 2;
+  font-family: var(--tight);
+  font-stretch: 62%;
+  font-weight: 900;
+  font-size: 3.75rem;
+  line-height: 0.8;
+  color: var(--bg);
+  -webkit-text-stroke: 2px #6e6e6e;
+  paint-order: stroke fill;
+  pointer-events: none;
 }
-.reigning { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px; border-radius: var(--radius); border: 1px solid var(--line);
-  background: linear-gradient(120deg, rgba(255, 230, 0, 0.14), rgba(0, 0, 0, 0) 55%), var(--surface); max-width: 760px; }
-.reigning-label { color: var(--muted); font-weight: 600; }
-.reigning-name { font-family: var(--tight); font-stretch: 62%; font-weight: 900; font-size: clamp(3rem, 8vw, 5.5rem); line-height: 0.88; text-transform: uppercase; }
-.reigning-name a:hover, .champ-table a:hover { text-decoration: underline; }
-.reigning-runner { color: var(--muted); }
-.reigning-runner a { color: var(--text); }
-.champ-table { width: 100%; max-width: 760px; border-collapse: collapse; }
-.champ-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.875rem; padding: 0 12px 10px 0; border-bottom: 1px solid var(--line); }
-.champ-table td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
-.champ-year { width: 90px; font-family: var(--tight); font-stretch: 62%; font-weight: 900; font-size: 1.625rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.champ-name { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.375rem; }
-.champ-runner { color: #d0d0d0; font-size: 1.0625rem; }
-.titles { margin-left: 10px; font-family: var(--body); font-stretch: 100%; font-weight: 600; font-size: 0.8125rem; color: #000; background: var(--yellow); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
+.ecard.champ:first-child .year-mark { -webkit-text-stroke-color: var(--yellow); }
+.ecard.champ .titles { position: absolute; top: 10px; right: 10px; z-index: 1; margin: 0; }
+div.ecard.champ:hover .ecard-media { box-shadow: none; }
+div.ecard.champ:hover .ecard-media .thumb { transform: none; }
+.titles { font-family: var(--body); font-stretch: 100%; font-weight: 700; font-size: 0.75rem; color: #000; background: var(--yellow); border-radius: 999px; padding: 2px 8px; }
 .muted { color: var(--muted); }
 
 @media (max-width: 860px) {
@@ -541,6 +544,4 @@ a.person:hover .person-photo { box-shadow: 0 0 0 2px var(--text); }
   .people { gap: 18px; }
   .person { width: 130px; }
   .person-photo { width: 100px; height: 100px; }
-  .champ-year { width: 64px; font-size: 1.375rem; }
-  .champ-name { font-size: 1.1875rem; }
 }

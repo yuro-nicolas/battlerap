@@ -273,7 +273,14 @@ export function publicRouter() {
       query(
         `SELECT c.year, c.champion_name, c.runner_up_name,
                 ${PROFILE('c.champion_name')} AS champion_slug,
-                ${PROFILE('c.runner_up_name')} AS runner_up_slug
+                ${PROFILE('c.runner_up_name')} AS runner_up_slug,
+                (SELECT jsonb_build_object('thumbnail_url', v.thumbnail_url, 'youtube_video_id', v.youtube_video_id)
+                 FROM emcee_aliases a
+                 JOIN battle_participants tp ON tp.emcee_id = a.emcee_id
+                 JOIN battles tb ON tb.id = tp.battle_id AND tb.status = 'published'
+                 JOIN videos v ON v.id = tb.video_id
+                 WHERE a.normalized_alias = regexp_replace(lower(c.champion_name), '[^a-z0-9]', '', 'g')
+                 ORDER BY tb.battle_date DESC NULLS LAST LIMIT 1) AS cover
          FROM league_champions c WHERE c.league_id = $1 ORDER BY c.year DESC`,
         [league.id],
       ),
