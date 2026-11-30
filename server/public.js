@@ -39,6 +39,41 @@ const EMCEE_THUMB = `(
 
 const pageOf = (q) => Math.max(1, Math.min(1000, Number(q.page) || 1));
 
+const splitTeam = (name) => String(name ?? '').split(/\s*&\s*/).map((m) => m.trim()).filter(Boolean);
+
+/**
+ * Looks up emcee profiles (with visible battles) for a set of typed names.
+ * Returns Map(normalizedName -> { emcee_id, slug, youtube_video_id, thumbnail_url }) using each one's latest battle.
+ */
+async function profilesFor(names) {
+  const norms = [...new Set(names.map(normalizeAlias).filter(Boolean))];
+  if (!norms.length) return new Map();
+  const { rows } = await query(
+    `SELECT DISTINCT ON (a.normalized_alias) a.normalized_alias, e.id AS emcee_id, e.slug, e.display_name,
+            v.youtube_video_id, v.thumbnail_url
+     FROM emcee_aliases a
+     JOIN emcees e ON e.id = a.emcee_id
+     JOIN battle_participants bp ON bp.emcee_id = e.id
+     JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+     LEFT JOIN videos v ON v.id = b.video_id
+     WHERE a.normalized_alias = ANY($1)
+     ORDER BY a.normalized_alias, b.battle_date DESC NULLS LAST`,
+    [norms],
+  );
+  return new Map(rows.map((r) => [r.normalized_alias, r]));
+}
+
+function teamWith(name, profiles) {
+  const members = splitTeam(name).map((m) => {
+    const p = profiles.get(normalizeAlias(m));
+    return { name: m, slug: p?.slug ?? null };
+  });
+  const pic = splitTeam(name).map((m) => profiles.get(normalizeAlias(m))).find((p) => p?.youtube_video_id || p?.thumbnail_url);
+  return { name, members, cover: pic ? { youtube_video_id: pic.youtube_video_id, thumbnail_url: pic.thumbnail_url } : null };
+}
+
+const roundLabel = (round) => (round === 1 ? 'Final' : round === 2 ? 'Semifinals' : round === 3 ? 'Quarterfinals' : `Round of ${2 ** round}`);
+
 export function publicRouter() {
   const r = Router();
 
@@ -276,24 +311,18 @@ export function publicRouter() {
       ),
     ]);
 
-    // Team champions are written "A & B". Each member links to their profile when one exists
-    // under that name or any alias, and the card uses the first linked member's latest battle.
-    const split = (name) => name.split(/\s*&\s*/).map((m) => m.trim()).filter(Boolean);
-    const norms = [...new Set(champions.rows.flatMap((c) => split(c.champion_name).map(normalizeAlias)))];
-    const profiles = norms.length ? (await query(
-      `SELECT DISTINCT ON (a.normalized_alias) a.normalized_alias, e.slug,
-              v.youtube_video_id, v.thumbnail_url
-       FROM emcee_aliases a
-       JOIN emcees e ON e.id = a.emcee_id
-       -- Only profiles with a visible battle: their page would be empty otherwise.
-       JOIN battle_participants bp ON bp.emcee_id = e.id
-       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
-       LEFT JOIN videos v ON v.id = b.video_id
-       WHERE a.normalized_alias = ANY($1)
-       ORDER BY a.normalized_alias, b.battle_date DESC NULLS LAST`,
-      [norms],
-    )).rows : [];
-    const byNorm = new Map(profiles.map((p) => [p.normalized_alias, p]));
+    const [profiles, tournaments] = await Promise.all([
+      profilesFor(champions.rows.flatMap((c) => splitTeam(c.champion_name))),
+      query(
+        `SELECT t.id, t.slug, t.name, t.series, t.event, t.year, t.status,
+                (SELECT CASE m.winner WHEN 1 THEN m.side_a WHEN 2 THEN m.side_b END
+                 FROM tournament_matches m WHERE m.tournament_id = t.id AND m.round = 1 AND m.position = 0) AS final_winner
+         FROM tournaments t WHERE t.league_id = $1 ORDER BY t.year DESC, t.id DESC`,
+        [league.id],
+      ),
+    ]);
+    const tournamentFor = (c) => tournaments.rows.find((t) => t.series === c.series && t.year === c.year && (t.event ?? null) === (c.event ?? null))
+      ?? tournaments.rows.find((t) => t.series === c.series && t.year === c.year);
 
     // One group per series, in the order the series first appear in the editor.
     const groups = new Map();
@@ -301,25 +330,154 @@ export function publicRouter() {
       if (!groups.has(c.series)) groups.set(c.series, []);
     }
     for (const c of champions.rows) {
-      const members = split(c.champion_name).map((name) => {
-        const p = byNorm.get(normalizeAlias(name));
-        return { name, slug: p?.slug ?? null };
-      });
-      const withCover = split(c.champion_name).map((name) => byNorm.get(normalizeAlias(name))).find((p) => p?.youtube_video_id || p?.thumbnail_url);
+      const team = teamWith(c.champion_name, profiles);
       groups.get(c.series).push({
         year: c.year,
         event: c.event,
         champion_name: c.champion_name,
-        members,
-        cover: withCover ? { youtube_video_id: withCover.youtube_video_id, thumbnail_url: withCover.thumbnail_url } : null,
+        members: team.members,
+        cover: team.cover,
+        tournament_slug: tournamentFor(c)?.slug ?? null,
       });
     }
+
+    // Tournament list: the champion comes from the bracket's final, or else the champions list.
+    const tournamentList = tournaments.rows.map((t) => {
+      const fromList = champions.rows.find((c) => c.series === t.series && c.year === t.year && (c.event ?? null) === (t.event ?? null))
+        ?? champions.rows.find((c) => c.series === t.series && c.year === t.year);
+      return {
+        slug: t.slug, name: t.name, year: t.year, status: t.status, event: t.event,
+        champion: t.final_winner ?? fromList?.champion_name ?? null,
+      };
+    });
 
     res.json({
       ...league,
       id: undefined,
       champions: [...groups.entries()].map(([series, items]) => ({ series, items })),
+      tournaments: tournamentList,
       cover: cover.rows[0] ?? null,
+    });
+  });
+
+  r.get('/tournaments/:slug', async (req, res) => {
+    const { rows } = await query(
+      `SELECT t.id, t.slug, t.name, t.series, t.event, t.year, t.size, t.status, t.league_id,
+              l.name AS league, l.slug AS league_slug
+       FROM tournaments t JOIN leagues l ON l.id = t.league_id WHERE t.slug = $1`,
+      [req.params.slug],
+    );
+    if (!rows.length) throw new HttpError(404, 'Tournament not found');
+    const t = rows[0];
+    const [matchRows, champRow] = await Promise.all([
+      query('SELECT round, position, side_a, side_b, winner, battle_id FROM tournament_matches WHERE tournament_id = $1', [t.id]),
+      query(
+        `SELECT champion_name FROM league_champions
+         WHERE league_id = $1 AND series = $2 AND year = $3 AND coalesce(event, '') = coalesce($4, '')
+         UNION ALL
+         SELECT champion_name FROM league_champions WHERE league_id = $1 AND series = $2 AND year = $3
+         LIMIT 1`,
+        [t.league_id, t.series, t.year, t.event],
+      ),
+    ]);
+    const matches = matchRows.rows;
+    const final = matches.find((m) => m.round === 1 && m.position === 0);
+    const championName = (final?.winner ? (final.winner === 1 ? final.side_a : final.side_b) : null) ?? champRow.rows[0]?.champion_name ?? null;
+    const runnerUpName = final?.winner ? (final.winner === 1 ? final.side_b : final.side_a) : null;
+
+    const names = matches.flatMap((m) => [...splitTeam(m.side_a), ...splitTeam(m.side_b)]);
+    if (championName) names.push(...splitTeam(championName));
+    const profiles = await profilesFor(names);
+
+    // Find each match's battle: the league's battle with exactly these emcees, closest to the tournament year.
+    const ids = (name) => splitTeam(name).map((m) => profiles.get(normalizeAlias(m))?.emcee_id);
+    const keyOf = (list) => [...list].sort((a, b) => a - b).join(',');
+    const { rows: battles } = await query(
+      `SELECT b.id, b.battle_date, v.youtube_video_id, v.thumbnail_url,
+              (SELECT array_agg(emcee_id ORDER BY emcee_id) FROM battle_participants WHERE battle_id = b.id) AS emcees
+       FROM battles b LEFT JOIN videos v ON v.id = b.video_id
+       WHERE b.league_id = $1 AND b.status = 'published'
+         AND (b.battle_date IS NULL OR extract(year FROM b.battle_date) BETWEEN $2 - 1 AND $2 + 1)`,
+      [t.league_id, t.year],
+    );
+    const byKey = new Map();
+    for (const b of battles) {
+      const k = keyOf(b.emcees ?? []);
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(b);
+    }
+    const yearOf = (b) => (b.battle_date ? new Date(b.battle_date).getFullYear() : null);
+    const pick = (list) => [...list].sort((a, b) => {
+      const da = yearOf(a) === null ? 9 : Math.abs(yearOf(a) - t.year) + (yearOf(a) < t.year ? 0.5 : 0);
+      const db = yearOf(b) === null ? 9 : Math.abs(yearOf(b) - t.year) + (yearOf(b) < t.year ? 0.5 : 0);
+      return da - db;
+    })[0];
+    const manual = new Map(battles.map((b) => [b.id, b]));
+    const extra = matches.filter((m) => m.battle_id && !manual.has(m.battle_id)).map((m) => m.battle_id);
+    if (extra.length) {
+      const { rows: more } = await query(
+        `SELECT b.id, v.youtube_video_id, v.thumbnail_url FROM battles b LEFT JOIN videos v ON v.id = b.video_id
+         WHERE b.id = ANY($1) AND b.status = 'published'`,
+        [extra],
+      );
+      for (const b of more) manual.set(b.id, b);
+    }
+    const battleFor = (m) => {
+      if (m.battle_id) return manual.get(m.battle_id) ?? null;
+      const a = ids(m.side_a);
+      const b2 = ids(m.side_b);
+      if (!a.length || !b2.length || [...a, ...b2].some((x) => !x)) return null;
+      const found = byKey.get(keyOf([...a, ...b2]));
+      return found ? pick(found) : null;
+    };
+
+    const rounds = [];
+    for (let r = Math.log2(t.size); r >= 1; r--) {
+      const slots = [];
+      for (let p = 0; p < 2 ** (r - 1); p++) {
+        const m = matches.find((x) => x.round === r && x.position === p);
+        const battle = m ? battleFor(m) : null;
+        slots.push({
+          position: p,
+          sides: [m?.side_a, m?.side_b].map((name, i) => (name ? { ...teamWith(name, profiles), cover: undefined, winner: m.winner === i + 1 } : null)),
+          battle: battle ? { id: battle.id, youtube_video_id: battle.youtube_video_id, thumbnail_url: battle.thumbnail_url } : null,
+        });
+      }
+      rounds.push({ round: r, label: roundLabel(r), matches: slots });
+    }
+
+    // Short winner profile: battles and titles in this league.
+    let champion = null;
+    if (championName) {
+      const team = teamWith(championName, profiles);
+      const memberIds = splitTeam(championName).map((m) => profiles.get(normalizeAlias(m))?.emcee_id).filter(Boolean);
+      const [battleCount, titleRows] = await Promise.all([
+        memberIds.length ? query(
+          `SELECT bp.emcee_id, count(*)::int AS n FROM battle_participants bp
+           JOIN battles b ON b.id = bp.battle_id AND b.status = 'published' AND b.league_id = $2
+           WHERE bp.emcee_id = ANY($1) GROUP BY bp.emcee_id`,
+          [memberIds, t.league_id],
+        ) : { rows: [] },
+        query('SELECT series, year, event, champion_name FROM league_champions WHERE league_id = $1', [t.league_id]),
+      ]);
+      const norms = new Set(splitTeam(championName).map(normalizeAlias));
+      const titles = titleRows.rows
+        .filter((c) => splitTeam(c.champion_name).some((m) => norms.has(normalizeAlias(m))))
+        .sort((a, b) => b.year - a.year)
+        .map((c) => ({ series: c.series, year: c.year, event: c.event }));
+      champion = {
+        ...team,
+        league_battles: battleCount.rows.reduce((max, r) => Math.max(max, r.n), 0),
+        titles,
+        runner_up: runnerUpName ? teamWith(runnerUpName, profiles).members : null,
+      };
+    }
+
+    res.json({
+      slug: t.slug, name: t.name, series: t.series, event: t.event, year: t.year, size: t.size, status: t.status,
+      league: t.league, league_slug: t.league_slug,
+      champion,
+      rounds,
     });
   });
 

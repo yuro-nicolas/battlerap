@@ -7,7 +7,7 @@ function ChampionCard({ champ, titles }) {
   const names = champ.members.map((m, i) => (
     <span key={m.name}>
       {i > 0 && <span className="amp"> &amp; </span>}
-      {!solo && m.slug ? <Link to={`/emcees/${m.slug}`}>{m.name}</Link> : m.name}
+      {!solo && !champ.tournament_slug && m.slug ? <Link to={`/emcees/${m.slug}`}>{m.name}</Link> : m.name}
     </span>
   ));
   const body = (
@@ -24,6 +24,9 @@ function ChampionCard({ champ, titles }) {
     </>
   );
   const label = `${champ.event || champ.year} champion: ${champ.champion_name}`;
+  if (champ.tournament_slug) {
+    return <Link to={`/tournaments/${champ.tournament_slug}`} className="ecard champ" aria-label={`${label}. See the bracket`}>{body}</Link>;
+  }
   return solo?.slug
     ? <Link to={`/emcees/${solo.slug}`} className="ecard champ" aria-label={label}>{body}</Link>
     : <div className="ecard champ" aria-label={label}>{body}</div>;
@@ -63,6 +66,12 @@ export default function League() {
   const { slug } = useParams();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1;
+  const view = params.get('view') === 'tournaments' ? 'tournaments' : 'champions';
+  const setView = (v) => {
+    const next = new URLSearchParams(params);
+    if (v === 'champions') next.delete('view'); else next.set('view', v);
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
   const league = useApi(`/leagues/${slug}`);
   const battles = useApi(`/battles?league=${encodeURIComponent(slug)}&page=${page}`);
   const l = league.data;
@@ -97,26 +106,57 @@ export default function League() {
           </section>
         )}
 
-        {l.champions.length > 0 && (
-          <section className="champions-band" aria-labelledby="champions-heading">
-            <header className="band-head">
-              <h2 id="champions-heading" className="band-title">Champions</h2>
-              <p className="band-sub">
-                {n(l.champions.reduce((sum, g) => sum + g.items.length, 0))} titles across {l.champions.length} {l.champions.length === 1 ? 'tournament' : 'tournaments'}
-              </p>
-            </header>
-            {l.champions.map((group) => {
-              // Count titles within the tournament so multiple-time champions get noted.
-              const titles = {};
-              for (const c of group.items) titles[c.champion_name] = (titles[c.champion_name] ?? 0) + 1;
-              return (
-                <Rail key={group.series} title={railTitle(group.series)} icon={Trophy} className="champ-rail">
-                  {group.items.map((c) => (
-                    <ChampionCard key={`${c.year}-${c.event ?? ''}-${c.champion_name}`} champ={c} titles={titles[c.champion_name]} />
-                  ))}
-                </Rail>
-              );
-            })}
+        {(l.champions.length > 0 || l.tournaments.length > 0) && (
+          <section className="champions-band" aria-label="Champions and tournaments">
+            <div className="band-tabs" role="tablist" aria-label="Show">
+              <button type="button" role="tab" aria-selected={view === 'champions'} className={view === 'champions' ? 'band-tab on' : 'band-tab'} onClick={() => setView('champions')}>
+                Champions
+              </button>
+              <button type="button" role="tab" aria-selected={view === 'tournaments'} className={view === 'tournaments' ? 'band-tab on' : 'band-tab'} onClick={() => setView('tournaments')}>
+                Tournaments
+              </button>
+            </div>
+
+            {view === 'champions' ? (
+              <>
+                <p className="band-sub">
+                  {n(l.champions.reduce((sum, g) => sum + g.items.length, 0))} titles across {l.champions.length} {l.champions.length === 1 ? 'tournament' : 'tournaments'}. Pick a champion to see their bracket.
+                </p>
+                {l.champions.map((group) => {
+                  // Count titles within the tournament so multiple-time champions get noted.
+                  const titles = {};
+                  for (const c of group.items) titles[c.champion_name] = (titles[c.champion_name] ?? 0) + 1;
+                  return (
+                    <Rail key={group.series} title={railTitle(group.series)} icon={Trophy} className="champ-rail">
+                      {group.items.map((c) => (
+                        <ChampionCard key={`${c.year}-${c.event ?? ''}-${c.champion_name}`} champ={c} titles={titles[c.champion_name]} />
+                      ))}
+                    </Rail>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <p className="band-sub">{n(l.tournaments.length)} tournaments. Pick one to see the bracket.</p>
+                {l.tournaments.length === 0 ? <p className="status">No tournaments yet.</p> : (
+                  <ul className="t-grid">
+                    {l.tournaments.map((t) => (
+                      <li key={t.slug}>
+                        <Link to={`/tournaments/${t.slug}`} className="t-tile">
+                          <span className="t-year">{t.year}</span>
+                          <span className="t-name">{t.event || t.name}</span>
+                          <span className="t-meta">
+                            {t.status === 'ongoing' ? <span className="live">Ongoing</span>
+                              : t.status === 'upcoming' ? 'Coming up'
+                              : t.champion ? <>Won by <strong>{t.champion}</strong></> : 'Champion not recorded'}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
           </section>
         )}
 

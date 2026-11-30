@@ -116,6 +116,16 @@ Each league page shows a banner, a description and one swipeable row of champion
 - Banner images: put a file in `web/public/banners/` and set the link to `/banners/<file>`, or paste any `https://` image link. With no banner, the newest battle's thumbnail is used.
 - Champion names link to emcee profiles automatically when a profile with visible battles exists under that name or any alias.
 
+## Tournaments and brackets
+
+Each league page has two tabs in the gold band: **Champions** (one row per tournament) and **Tournaments** (every tournament, newest first). Clicking a champion or a tournament opens its bracket page at `/tournaments/<slug>`: a short winner card at the top, then the bracket.
+
+- Create FlipTop's tournaments (Isabuhay 2013–2026, Dos Por Dos 2012/2013/2017, Dos Por Dos² 2024, Langit Lupa 2026) and fill in every Isabuhay final: `npm run seed:tournaments`. Safe to re-run; it never touches a bracket you've started.
+- Fill in brackets in the admin panel under **Tournaments**: type the first-round names, then click **Won** on each match. The winner moves to the next round on its own.
+- Rounds count back from the final, so changing the bracket size keeps the final and later rounds.
+- Each box finds its battle video by itself: the league's battle with exactly those emcees, closest to the tournament year.
+- A tournament links to its champion entry when its "Champions row" (and edition, if any) and year match.
+
 ## Public site
 
 Only approved battles appear. Pages:

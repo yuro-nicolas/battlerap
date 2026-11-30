@@ -8,6 +8,7 @@
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
     "seed:leagues": "node scripts/seed-leagues.js",
+    "seed:tournaments": "node scripts/seed-tournaments.js",
     "add-source": "node scripts/add-source.js",
     "collect": "node scripts/collect.js",
     "reparse": "node scripts/reparse.js",

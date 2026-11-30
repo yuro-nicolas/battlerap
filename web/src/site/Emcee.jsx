@@ -1,9 +1,16 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BattleCard, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
 
 export default function Emcee() {
   const { slug } = useParams();
   const state = useApi(`/emcees/${slug}`);
+  const [params, setParams] = useSearchParams();
+  const leagueFilter = params.get('league') || '';
+  const setLeague = (v) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set('league', v); else next.delete('league');
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
   const e = state.data;
   useTitle(e?.name);
   if (!e) return <Status state={state} notFound="No emcee by that name is in the archive." />;
@@ -14,8 +21,9 @@ export default function Emcee() {
     : null;
   const latest = e.battles[0];
 
+  const shown = leagueFilter ? e.battles.filter((b) => b.league_slug === leagueFilter) : e.battles;
   const byYear = [];
-  for (const b of e.battles) {
+  for (const b of shown) {
     const y = year(b.battle_date) || 'Undated';
     if (byYear.at(-1)?.year !== y) byYear.push({ year: y, battles: [] });
     byYear.at(-1).battles.push(b);
@@ -35,11 +43,22 @@ export default function Emcee() {
             {span && <div><dt>Active</dt><dd>{span}</dd></div>}
             {stats.record && <div><dt>Recorded results</dt><dd>{stats.record.wins} won, {stats.record.losses} lost</dd></div>}
           </dl>
-          <p className="meta-pills">
-            {stats.leagues.map((l) => (
-              <Link key={l.slug} className="pill" to={`/leagues/${l.slug}`}>{l.name} <span>{n(l.battles)}</span></Link>
-            ))}
-          </p>
+          {stats.leagues.length > 1 ? (
+            <div className="meta-pills" role="group" aria-label="Show battles from">
+              <button type="button" className={!leagueFilter ? 'pill on' : 'pill'} aria-pressed={!leagueFilter} onClick={() => setLeague('')}>
+                All leagues <span>{n(stats.battles)}</span>
+              </button>
+              {stats.leagues.map((l) => (
+                <button key={l.slug} type="button" className={leagueFilter === l.slug ? 'pill on' : 'pill'} aria-pressed={leagueFilter === l.slug} onClick={() => setLeague(leagueFilter === l.slug ? '' : l.slug)}>
+                  {l.name} <span>{n(l.battles)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="meta-pills">
+              {stats.leagues.map((l) => <span key={l.slug} className="pill">{l.name} <span>{n(l.battles)}</span></span>)}
+            </p>
+          )}
         </div>
       </header>
 
@@ -56,12 +75,15 @@ export default function Emcee() {
         )}
 
         <section>
-          <h2 className="section-title">Battle history</h2>
+          <h2 className="section-title">
+            Battle history{leagueFilter && <span className="filter-note"> in {stats.leagues.find((l) => l.slug === leagueFilter)?.name}</span>}
+          </h2>
+          {shown.length === 0 && <p className="status">No battles in this league.</p>}
           {byYear.map((g) => (
             <div key={g.year} className="year-block">
               <h3 className="year">{g.year}</h3>
               <div className="grid">
-                {g.battles.map((b) => <BattleCard key={b.id} battle={b} focus={e.slug} showLeague={stats.leagues.length > 1} />)}
+                {g.battles.map((b) => <BattleCard key={b.id} battle={b} focus={e.slug} showLeague={stats.leagues.length > 1 && !leagueFilter} />)}
               </div>
             </div>
           ))}

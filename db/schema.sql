@@ -188,3 +188,18 @@ UPDATE league_champions c SET series = coalesce(l.tournament_name, 'Champions')
 ALTER TABLE league_champions ALTER COLUMN series SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS league_champions_unique
   ON league_champions (league_id, series, year, coalesce(event, ''));
+
+-- Tournament brackets. `series`/`event`/`year` tie a tournament to its champion entry.
+-- Matches count rounds back from the final: round 1 = final, 2 = semifinals, 3 = quarterfinals…
+-- Position p in round r feeds position floor(p/2) in round r-1 (even p as side A, odd as side B).
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS series TEXT;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS event TEXT;
+ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS size INT NOT NULL DEFAULT 16;
+CREATE UNIQUE INDEX IF NOT EXISTS tournaments_slug ON tournaments (slug);
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS side_a TEXT;
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS side_b TEXT;
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS winner SMALLINT;
+ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS battle_id INT REFERENCES battles(id) ON DELETE SET NULL;
+ALTER TABLE tournament_matches DROP CONSTRAINT IF EXISTS tournament_matches_winner_check;
+ALTER TABLE tournament_matches ADD CONSTRAINT tournament_matches_winner_check CHECK (winner IN (1, 2));

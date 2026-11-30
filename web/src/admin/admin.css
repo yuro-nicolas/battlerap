@@ -120,3 +120,20 @@ body { margin: 0; }
 .admin .save-bar { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--bg) 30%); }
 .admin .league-form input, .admin .league-form textarea { width: 100%; min-width: 0; font-weight: 400; }
 .admin .league-form label { align-content: end; }
+
+/* Tournament editor */
+.admin .row-t { display: grid; grid-template-columns: 2fr 90px 1.2fr 110px 130px; gap: 12px; }
+.admin .bracket-editor { display: grid; grid-template-columns: repeat(var(--rounds), minmax(220px, 1fr)); gap: 16px; overflow-x: auto; padding-bottom: 6px; }
+.admin .be-round { display: flex; flex-direction: column; min-width: 220px; }
+.admin .be-col { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.admin .row-te { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+.admin .be-round h4 { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.admin .be-match { border: 1px solid var(--line); border-radius: 6px; background: #fbfbf9; }
+.admin .be-side { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px; }
+.admin .be-side + .be-side { border-top: 1px solid var(--line); }
+.admin .be-side input { width: 100%; min-width: 0; }
+.admin .be-side button { padding: 4px 8px; font-size: 13px; }
+.admin .be-side.won input { border-color: var(--ok); background: #effaf2; font-weight: 600; }
+.admin .be-side.won button { background: var(--ok); border-color: var(--ok); color: #fff; }
+.admin .save-bar { display: flex; align-items: center; gap: 14px; }
+.admin button.danger { margin-left: auto; color: var(--err); border-color: #f3c4bf; }

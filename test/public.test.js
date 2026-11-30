@@ -136,3 +136,39 @@ test('league page groups champions by tournament and links team members', { skip
   const motus = (await get('/api/public/leagues/motus')).body;
   assert.deepEqual(motus.champions[0].items.map((c) => [c.event, c.members[0].slug]), [['Pedestal 2', 'kidlat'], ['Pedestal 1', null]]);
 });
+
+test('tournament page: bracket with auto-linked videos, champion profile, and links from the league page', { skip }, async () => {
+  // A 4-slot Isabuhay 2025: Lhipkram beats Empithri (hidden battle, no video) and Kidlat; final vs Saint Ice.
+  const { rows } = await db.query(
+    `INSERT INTO tournaments (league_id, name, series, year, size, status, slug)
+     VALUES (1, 'Isabuhay', 'Isabuhay', 2025, 4, 'finished', 'isabuhay-2025') RETURNING id`,
+  );
+  const tid = rows[0].id;
+  await db.query(
+    `INSERT INTO tournament_matches (tournament_id, round, position, side_a, side_b, winner) VALUES
+     ($1, 2, 0, 'Lhipkram', 'Empithri', 1),
+     ($1, 2, 1, 'Saint Ice', 'Nobody', 1),
+     ($1, 1, 0, 'Lhipkram', 'SAINT ICE', 1)`,
+    [tid],
+  );
+  await db.query(`INSERT INTO league_champions (league_id, series, year, champion_name, position) VALUES (1, 'Isabuhay', 2025, 'Lhipkram', 9)
+                  ON CONFLICT DO NOTHING`);
+
+  const { body } = await get('/api/public/tournaments/isabuhay-2025');
+  assert.equal(body.league_slug, 'fliptop');
+  assert.deepEqual(body.rounds.map((r) => r.label), ['Semifinals', 'Final']); // first round first
+  const final = body.rounds[1].matches[0];
+  assert.equal(final.battle.youtube_video_id, 'yt1'); // the 2025 Lhipkram vs Saint Ice battle, not the 2024 one
+  assert.equal(final.sides[0].winner, true);
+  assert.equal(body.rounds[0].matches[0].battle, null); // Empithri's battle is hidden
+  assert.equal(body.champion.members[0].slug, 'lhipkram');
+  assert.deepEqual(body.champion.runner_up, [{ name: 'SAINT ICE', slug: 'saint-ice' }]);
+  assert.equal(body.champion.league_battles, 2); // Lhipkram's visible FlipTop battles
+
+  const league = (await get('/api/public/leagues/fliptop')).body;
+  const t = league.tournaments.find((x) => x.slug === 'isabuhay-2025');
+  assert.equal(t.champion, 'Lhipkram'); // from the bracket's final
+  const card = league.champions.find((g) => g.series === 'Isabuhay').items.find((c) => c.year === 2025);
+  assert.equal(card.tournament_slug, 'isabuhay-2025');
+  assert.equal((await get('/api/public/tournaments/nope')).status, 404);
+});

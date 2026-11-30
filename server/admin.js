@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query } from '../src/db.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament,
 } from './services.js';
 
 const PAGE = 50;
@@ -176,6 +176,46 @@ export function adminRouter() {
 
   r.put('/leagues/:id', async (req, res) => {
     await tx((c) => saveLeaguePage(c, id(req.params.id), req.body ?? {}));
+    res.json({ ok: true });
+  });
+
+  r.get('/tournaments', async (req, res) => {
+    const params = [];
+    let where = '';
+    if (req.query.league) {
+      params.push(id(req.query.league));
+      where = 'WHERE t.league_id = $1';
+    }
+    const { rows } = await query(
+      `SELECT t.id, t.slug, t.name, t.year, t.size, t.status, t.league_id,
+              (SELECT count(*)::int FROM tournament_matches m WHERE m.tournament_id = t.id AND (m.side_a IS NOT NULL OR m.side_b IS NOT NULL)) AS filled
+       FROM tournaments t ${where} ORDER BY t.year DESC, t.id DESC`,
+      params,
+    );
+    res.json(rows);
+  });
+
+  r.get('/tournaments/:id', async (req, res) => {
+    const tid = id(req.params.id);
+    const { rows } = await query('SELECT id, slug, league_id, name, series, event, year, size, status FROM tournaments WHERE id = $1', [tid]);
+    if (!rows.length) throw new HttpError(404, 'Tournament not found');
+    const matches = await query(
+      'SELECT round, position, side_a, side_b, winner, battle_id FROM tournament_matches WHERE tournament_id = $1',
+      [tid],
+    );
+    res.json({ ...rows[0], matches: matches.rows });
+  });
+
+  r.post('/tournaments', async (req, res) => {
+    res.json(await tx((c) => saveTournament(c, null, req.body ?? {})));
+  });
+
+  r.put('/tournaments/:id', async (req, res) => {
+    res.json(await tx((c) => saveTournament(c, id(req.params.id), req.body ?? {})));
+  });
+
+  r.delete('/tournaments/:id', async (req, res) => {
+    await tx((c) => deleteTournament(c, id(req.params.id)));
     res.json({ ok: true });
   });
 

@@ -34,6 +34,7 @@ async function audit(client, action, entity, entityId, before, after) {
 
 export function slugify(name) {
   return name
+    .replace(/²/g, ' squared')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
@@ -397,4 +398,89 @@ export async function saveLeaguePage(client, leagueId, input) {
   await audit(client, 'edit_league', 'league', leagueId,
     { description: before.description, banner_url: before.banner_url },
     { name: before.name, champions: champions.length });
+}
+
+const BRACKET_SIZES = [2, 4, 8, 16, 32];
+export const roundsFor = (size) => Math.log2(size);
+
+/** Creates (id = null) or updates a tournament and its whole bracket. Returns its id and slug. */
+export async function saveTournament(client, tournamentId, input) {
+  const text = (v, max = 120) => {
+    const s = String(v ?? '').trim();
+    if (s.length > max) throw new HttpError(400, `Text is too long (over ${max} characters)`);
+    return s || null;
+  };
+  const leagueId = Number(input.league_id);
+  const name = text(input.name);
+  const year = Number(input.year);
+  const size = Number(input.size);
+  const status = ['upcoming', 'ongoing', 'finished'].includes(input.status) ? input.status : 'finished';
+  if (!name) throw new HttpError(400, 'Give the tournament a name, e.g. Isabuhay');
+  if (!Number.isInteger(year) || year < 1980 || year > 2100) throw new HttpError(400, 'Year should look like 2025');
+  if (!BRACKET_SIZES.includes(size)) throw new HttpError(400, `Bracket size must be one of ${BRACKET_SIZES.join(', ')}`);
+  const league = await client.query('SELECT id FROM leagues WHERE id = $1', [leagueId]);
+  if (!league.rows.length) throw new HttpError(400, 'Pick a league');
+
+  const rounds = roundsFor(size);
+  const matches = (Array.isArray(input.matches) ? input.matches : []).map((m) => ({
+    round: Number(m.round),
+    position: Number(m.position),
+    side_a: text(m.side_a, 160),
+    side_b: text(m.side_b, 160),
+    winner: m.winner === 1 || m.winner === 2 ? m.winner : null,
+    battle_id: m.battle_id ? Number(m.battle_id) : null,
+  })).filter((m) => m.side_a || m.side_b || m.battle_id);
+  const seen = new Set();
+  for (const m of matches) {
+    if (!Number.isInteger(m.round) || m.round < 1 || m.round > rounds) throw new HttpError(400, 'A match is outside the bracket. Check the bracket size');
+    if (!Number.isInteger(m.position) || m.position < 0 || m.position >= 2 ** (m.round - 1)) throw new HttpError(400, 'A match is outside the bracket');
+    const key = `${m.round}:${m.position}`;
+    if (seen.has(key)) throw new HttpError(400, 'Two matches share the same slot');
+    seen.add(key);
+    if (m.winner && !(m.winner === 1 ? m.side_a : m.side_b)) throw new HttpError(400, 'A winner was picked for an empty side');
+  }
+
+  const series = text(input.series, 80) || name;
+  const event = text(input.event);
+  const base = slugify(`${name} ${year}`);
+  let slug = base;
+  for (let i = 2; ; i++) {
+    const clash = await client.query('SELECT id FROM tournaments WHERE slug = $1 AND id IS DISTINCT FROM $2', [slug, tournamentId]);
+    if (!clash.rows.length) break;
+    slug = `${base}-${i}`;
+  }
+
+  let id = tournamentId;
+  if (id) {
+    const upd = await client.query(
+      `UPDATE tournaments SET league_id = $2, name = $3, year = $4, size = $5, status = $6, series = $7, event = $8, slug = $9
+       WHERE id = $1 RETURNING id`,
+      [id, leagueId, name, year, size, status, series, event, slug],
+    );
+    if (!upd.rows.length) throw new HttpError(404, 'Tournament not found');
+  } else {
+    const ins = await client.query(
+      `INSERT INTO tournaments (league_id, name, year, size, status, series, event, slug)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [leagueId, name, year, size, status, series, event, slug],
+    );
+    id = ins.rows[0].id;
+  }
+
+  await client.query('DELETE FROM tournament_matches WHERE tournament_id = $1', [id]);
+  for (const m of matches) {
+    await client.query(
+      `INSERT INTO tournament_matches (tournament_id, round, position, side_a, side_b, winner, battle_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, m.round, m.position, m.side_a, m.side_b, m.winner, m.battle_id],
+    );
+  }
+  await audit(client, tournamentId ? 'edit_tournament' : 'create_tournament', 'tournament', id, null, { name, year, matches: matches.length });
+  return { id, slug };
+}
+
+export async function deleteTournament(client, tournamentId) {
+  const { rows } = await client.query('DELETE FROM tournaments WHERE id = $1 RETURNING name, year', [tournamentId]);
+  if (!rows.length) throw new HttpError(404, 'Tournament not found');
+  await audit(client, 'delete_tournament', 'tournament', tournamentId, rows[0], null);
 }

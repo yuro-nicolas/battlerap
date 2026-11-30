@@ -210,3 +210,30 @@ test('league page editor saves tournaments, editions and teams, and validates', 
   assert.equal(badUrl.status, 400);
   assert.equal((await api('GET', '/api/admin/leagues/1')).body.champions.length, 4); // failed saves change nothing
 });
+
+test('tournament editor creates, edits and deletes brackets, and validates them', { skip }, async () => {
+  const t = {
+    league_id: 1, name: 'Dos Por Dos²', series: 'Dos por Dos', year: 2024, size: 4, status: 'finished',
+    matches: [
+      { round: 2, position: 0, side_a: 'Atoms & Cygnus', side_b: 'A & B', winner: 1 },
+      { round: 1, position: 0, side_a: 'Atoms & Cygnus', side_b: 'C & D', winner: 1 },
+    ],
+  };
+  const created = await api('POST', '/api/admin/tournaments', t);
+  assert.equal(created.status, 200);
+  assert.equal(created.body.slug, 'dos-por-dos-squared-2024');
+  const again = await api('POST', '/api/admin/tournaments', t);
+  assert.equal(again.body.slug, 'dos-por-dos-squared-2024-2'); // slugs stay unique
+
+  const outside = await api('PUT', `/api/admin/tournaments/${created.body.id}`, { ...t, matches: [{ round: 3, position: 0, side_a: 'X', side_b: 'Y' }] });
+  assert.equal(outside.status, 400); // round 3 doesn't exist in a 4-slot bracket
+  const emptyWinner = await api('PUT', `/api/admin/tournaments/${created.body.id}`, { ...t, matches: [{ round: 1, position: 0, side_a: 'X', winner: 2 }] });
+  assert.equal(emptyWinner.status, 400);
+  assert.equal((await api('PUT', `/api/admin/tournaments/${created.body.id}`, { ...t, size: 6 })).status, 400);
+
+  const saved = (await api('GET', `/api/admin/tournaments/${created.body.id}`)).body;
+  assert.equal(saved.matches.length, 2); // failed saves change nothing
+  assert.equal((await api('GET', '/api/admin/tournaments?league=1')).body.length >= 2, true);
+  assert.equal((await api('DELETE', `/api/admin/tournaments/${again.body.id}`)).status, 200);
+  assert.equal((await api('GET', `/api/admin/tournaments/${again.body.id}`)).status, 404);
+});

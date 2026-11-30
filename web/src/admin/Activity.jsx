@@ -13,6 +13,9 @@ function describe(a) {
     case 'set_status': return `Moved a video from ${before.parse_status} to ${after.parse_status}`;
     case 'rename': return `Renamed ${before.display_name} to ${after.display_name}`;
     case 'edit_league': return `Edited ${after.name}'s page (${after.champions} champions)`;
+    case 'create_tournament': return `Created ${after.name} ${after.year}`;
+    case 'edit_tournament': return `Edited the ${after.name} ${after.year} bracket (${after.matches} matches)`;
+    case 'delete_tournament': return `Deleted ${before.name} ${before.year}`;
     case 'merge': return `Merged ${before.merged?.display_name} into ${after.kept} (${after.battles_moved} battles)`;
     default: return a.action;
   }
