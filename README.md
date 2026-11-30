@@ -107,6 +107,14 @@ npm run web    # http://localhost:5173
 - **Emcees.** Rename a profile (the old spelling stays as an alias), or tick two profiles to merge a duplicate. Two emcees who battled each other can't be merged.
 - **Activity** lists your last 100 changes.
 
+## League pages
+
+Each league page shows a banner, a description, the people behind the league and its tournament champions. Edit them in the admin panel under **Leagues**.
+
+- Fill in FlipTop's page (description, Anygma and Kuya Kevin, Isabuhay champions 2013–2025): `npm run seed:fliptop`
+- Banner images: put a file in `web/public/banners/` and set the link to `/banners/<file>`, or paste any `https://` image link. With no banner, the newest battle's thumbnail is used.
+- Champion and people names link to emcee profiles automatically when a profile exists under that name or any alias.
+
 ## Public site
 
 Only approved battles appear. Pages:

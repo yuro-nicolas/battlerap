@@ -150,3 +150,28 @@ ALTER TABLE battles DROP CONSTRAINT IF EXISTS battles_winner_side_check;
 ALTER TABLE battles ADD CONSTRAINT battles_winner_side_check CHECK (winner_side BETWEEN 1 AND 10);
 ALTER TABLE battle_participants DROP CONSTRAINT IF EXISTS battle_participants_side_check;
 ALTER TABLE battle_participants ADD CONSTRAINT battle_participants_side_check CHECK (side BETWEEN 1 AND 10);
+
+-- League pages: banner, description, the people behind the league, tournament champions.
+ALTER TABLE leagues ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE leagues ADD COLUMN IF NOT EXISTS banner_url TEXT;
+ALTER TABLE leagues ADD COLUMN IF NOT EXISTS tournament_name TEXT;
+
+CREATE TABLE IF NOT EXISTS league_people (
+  id         SERIAL PRIMARY KEY,
+  league_id  INT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  role       TEXT,
+  photo_url  TEXT,
+  position   INT NOT NULL DEFAULT 0
+);
+
+-- Names are matched to emcee profiles when the page is shown, so a champion
+-- links to their profile as soon as one exists.
+CREATE TABLE IF NOT EXISTS league_champions (
+  id              SERIAL PRIMARY KEY,
+  league_id       INT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+  year            INT NOT NULL,
+  champion_name   TEXT NOT NULL,
+  runner_up_name  TEXT,
+  UNIQUE (league_id, year)
+);

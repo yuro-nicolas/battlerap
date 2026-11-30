@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query } from '../src/db.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage,
 } from './services.js';
 
 const PAGE = 50;
@@ -158,6 +158,25 @@ export function adminRouter() {
 
   r.post('/emcees/merge', async (req, res) => {
     res.json(await tx((c) => mergeEmcees(c, id(req.body?.keepId), id(req.body?.mergeId))));
+  });
+
+  r.get('/leagues/:id', async (req, res) => {
+    const leagueId = id(req.params.id);
+    const { rows } = await query(
+      'SELECT id, name, slug, description, banner_url, tournament_name, founded_year FROM leagues WHERE id = $1',
+      [leagueId],
+    );
+    if (!rows.length) throw new HttpError(404, 'League not found');
+    const [people, champions] = await Promise.all([
+      query('SELECT name, role, photo_url FROM league_people WHERE league_id = $1 ORDER BY position, id', [leagueId]),
+      query('SELECT year, champion_name, runner_up_name FROM league_champions WHERE league_id = $1 ORDER BY year DESC', [leagueId]),
+    ]);
+    res.json({ ...rows[0], people: people.rows, champions: champions.rows });
+  });
+
+  r.put('/leagues/:id', async (req, res) => {
+    await tx((c) => saveLeaguePage(c, id(req.params.id), req.body ?? {}));
+    res.json({ ok: true });
   });
 
   r.get('/audit', async (req, res) => {

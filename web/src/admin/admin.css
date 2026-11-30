@@ -102,3 +102,19 @@ body { margin: 0; }
 .admin .aliases { color: var(--muted); }
 .admin .when { width: 200px; color: var(--muted); white-space: nowrap; }
 .admin.shell, .admin.login { min-height: 100vh; }
+
+/* League page editor */
+.admin .league-form { display: grid; gap: 18px; }
+.admin fieldset { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 16px 18px 18px; margin: 0; display: grid; gap: 10px; }
+.admin legend { font-weight: 700; padding: 0 6px; }
+.admin .league-form label { display: grid; gap: 6px; font-weight: 600; }
+.admin .league-form label .hint { margin-left: 0; }
+.admin textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
+.admin .row3 { display: grid; grid-template-columns: 2fr 1fr 120px; gap: 12px; }
+.admin .item-row { display: grid; grid-template-columns: 1fr 1.3fr 1.3fr auto auto auto; gap: 8px; align-items: center; }
+.admin .item-row.champs, .admin .item-row.head { grid-template-columns: 100px 1fr 1fr auto; }
+.admin .item-row.head { color: var(--muted); font-size: 13px; font-weight: 600; }
+.admin .fieldset > button, .admin fieldset > button { justify-self: start; }
+.admin .save-bar { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--bg) 30%); }
+.admin .league-form input, .admin .league-form textarea { width: 100%; min-width: 0; font-weight: 400; }
+.admin .league-form label { align-content: end; }

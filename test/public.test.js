@@ -106,5 +106,21 @@ test('leagues list and league page', { skip }, async () => {
   assert.deepEqual(leagues.map((l) => [l.slug, l.battles]), [['fliptop', 2], ['motus', 2]]);
   const motus = (await get('/api/public/leagues/motus')).body;
   assert.equal(motus.emcees, 6);
-  assert.equal(motus.topEmcees.length, 6);
+  assert.equal(motus.topEmcees, undefined); // replaced by champions
+});
+
+test('league page has description, people and champions linked to profiles', { skip }, async () => {
+  await db.query(`UPDATE leagues SET description = 'First league.\n\nSecond paragraph.', tournament_name = 'Isabuhay', founded_year = 2010 WHERE slug = 'fliptop'`);
+  await db.query(`INSERT INTO league_people (league_id, name, role, position) VALUES (1, 'Anygma', 'Founder and CEO', 0), (1, 'Kuya Kevin', NULL, 1)`);
+  await db.query(`INSERT INTO league_champions (league_id, year, champion_name, runner_up_name)
+                  VALUES (1, 2024, 'GL', 'Vitrum'), (1, 2025, 'Katana', 'Lhipkram'), (1, 2020, 'M Zhayt', 'LHIPKRAM')`);
+  const { body } = await get('/api/public/leagues/fliptop');
+  assert.equal(body.tournament_name, 'Isabuhay');
+  assert.equal(body.founded_year, 2010);
+  assert.deepEqual(body.people.map((p) => [p.name, p.role]), [['Anygma', 'Founder and CEO'], ['Kuya Kevin', null]]);
+  assert.deepEqual(body.champions.map((c) => c.year), [2025, 2024, 2020]); // newest first
+  assert.equal(body.champions[0].runner_up_slug, 'lhipkram'); // linked: Lhipkram has a profile
+  assert.equal(body.champions[2].runner_up_slug, 'lhipkram'); // any spelling links
+  assert.equal(body.champions[0].champion_slug, null); // Katana has no profile here yet
+  assert.equal(body.cover.youtube_video_id, 'yt1');
 });

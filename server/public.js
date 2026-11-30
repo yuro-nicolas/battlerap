@@ -247,7 +247,7 @@ export function publicRouter() {
 
   r.get('/leagues/:slug', async (req, res) => {
     const { rows } = await query(
-      `SELECT l.id, l.name, l.slug, l.region, l.city,
+      `SELECT l.id, l.name, l.slug, l.region, l.city, l.description, l.banner_url, l.tournament_name, l.founded_year,
               count(DISTINCT b.id)::int AS battles,
               count(DISTINCT bp.emcee_id)::int AS emcees,
               min(b.battle_date) AS first, max(b.battle_date) AS last
@@ -259,15 +259,39 @@ export function publicRouter() {
     );
     if (!rows.length) throw new HttpError(404, 'League not found');
     const league = rows[0];
-    const top = await query(
-      `SELECT e.display_name AS name, e.slug, count(*)::int AS battles, ${EMCEE_THUMB}
-       FROM battle_participants bp
-       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published' AND b.league_id = $1
-       JOIN emcees e ON e.id = bp.emcee_id
-       GROUP BY e.id ORDER BY battles DESC, e.display_name LIMIT 15`,
-      [league.id],
-    );
-    res.json({ ...league, id: undefined, topEmcees: top.rows });
+
+    // Names link to an emcee profile when one exists under that name or an alias.
+    const PROFILE = (col) => `(
+      SELECT e.slug FROM emcee_aliases a JOIN emcees e ON e.id = a.emcee_id
+      WHERE a.normalized_alias = regexp_replace(lower(${col}), '[^a-z0-9]', '', 'g') LIMIT 1)`;
+    const [people, champions, cover] = await Promise.all([
+      query(
+        `SELECT p.name, p.role, p.photo_url, ${PROFILE('p.name')} AS emcee_slug
+         FROM league_people p WHERE p.league_id = $1 ORDER BY p.position, p.id`,
+        [league.id],
+      ),
+      query(
+        `SELECT c.year, c.champion_name, c.runner_up_name,
+                ${PROFILE('c.champion_name')} AS champion_slug,
+                ${PROFILE('c.runner_up_name')} AS runner_up_slug
+         FROM league_champions c WHERE c.league_id = $1 ORDER BY c.year DESC`,
+        [league.id],
+      ),
+      // Banner fallback: the league's newest battle thumbnail.
+      query(
+        `SELECT v.youtube_video_id, v.thumbnail_url FROM battles b JOIN videos v ON v.id = b.video_id
+         WHERE b.league_id = $1 AND b.status = 'published'
+         ORDER BY b.battle_date DESC NULLS LAST LIMIT 1`,
+        [league.id],
+      ),
+    ]);
+    res.json({
+      ...league,
+      id: undefined,
+      people: people.rows,
+      champions: champions.rows,
+      cover: cover.rows[0] ?? null,
+    });
   });
 
   r.get('/search', async (req, res) => {

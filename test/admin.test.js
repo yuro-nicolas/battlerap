@@ -179,3 +179,24 @@ test('approve all respects the filters and creates each emcee once', { skip }, a
   const hotel = (await api('GET', '/api/admin/emcees?q=hotel')).body;
   assert.equal(hotel.length, 0);
 });
+
+test('league page editor saves and validates', { skip }, async () => {
+  const page = {
+    description: 'About the league.',
+    banner_url: '/banners/fliptop.jpg',
+    tournament_name: 'Isabuhay',
+    founded_year: '2010',
+    people: [{ name: 'Anygma', role: 'Founder and CEO' }, { name: '  ', role: 'ignored blank row' }],
+    champions: [{ year: '2013', champion_name: 'Aklas', runner_up_name: 'BLKD' }, { year: '2014', champion_name: 'Batas', runner_up_name: '' }],
+  };
+  assert.equal((await api('PUT', '/api/admin/leagues/1', page)).status, 200);
+  const saved = (await api('GET', '/api/admin/leagues/1')).body;
+  assert.equal(saved.people.length, 1);
+  assert.deepEqual(saved.champions.map((c) => [c.year, c.champion_name, c.runner_up_name]), [[2014, 'Batas', null], [2013, 'Aklas', 'BLKD']]);
+
+  const dupe = await api('PUT', '/api/admin/leagues/1', { ...page, champions: [...page.champions, { year: '2013', champion_name: 'X' }] });
+  assert.equal(dupe.status, 400);
+  const badUrl = await api('PUT', '/api/admin/leagues/1', { ...page, banner_url: 'javascript:alert(1)' });
+  assert.equal(badUrl.status, 400);
+  assert.equal((await api('GET', '/api/admin/leagues/1')).body.champions.length, 2); // failed saves change nothing
+});

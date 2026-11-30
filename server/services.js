@@ -339,3 +339,64 @@ export async function bulkApproveVideos(client, videoIds) {
 
   return { approved: ok.length, failed, createdEmcees: missing.length };
 }
+
+/**
+ * Saves a league's page: description, banner, tournament name, people and champions.
+ * People and champions are replaced as a whole with the lists given.
+ */
+export async function saveLeaguePage(client, leagueId, input) {
+  const text = (v, max = 5000) => {
+    const s = String(v ?? '').trim();
+    if (s.length > max) throw new HttpError(400, `Text is too long (over ${max} characters)`);
+    return s || null;
+  };
+  const url = (v) => {
+    const s = text(v, 1000);
+    if (s && !/^(https:\/\/|\/)/.test(s)) throw new HttpError(400, 'Image links must start with https:// or /');
+    return s;
+  };
+  const { rows } = await client.query('SELECT * FROM leagues WHERE id = $1 FOR UPDATE', [leagueId]);
+  if (!rows.length) throw new HttpError(404, 'League not found');
+  const before = rows[0];
+
+  const founded = input.founded_year ? Number(input.founded_year) : null;
+  if (founded !== null && (!Number.isInteger(founded) || founded < 1980 || founded > 2100)) {
+    throw new HttpError(400, 'Founded year should be a year like 2010');
+  }
+
+  const people = (Array.isArray(input.people) ? input.people : [])
+    .map((p) => ({ name: text(p.name, 120), role: text(p.role, 120), photo_url: url(p.photo_url) }))
+    .filter((p) => p.name);
+
+  const champions = (Array.isArray(input.champions) ? input.champions : [])
+    .map((c) => ({ year: Number(c.year), champion: text(c.champion_name, 120), runner: text(c.runner_up_name, 120) }))
+    .filter((c) => c.year || c.champion);
+  for (const c of champions) {
+    if (!Number.isInteger(c.year) || c.year < 1980 || c.year > 2100) throw new HttpError(400, `"${c.year || ''}" isn't a valid year`);
+    if (!c.champion) throw new HttpError(400, `${c.year} needs a champion`);
+  }
+  const years = champions.map((c) => c.year);
+  if (new Set(years).size !== years.length) throw new HttpError(400, 'Each year can only have one champion');
+
+  await client.query(
+    `UPDATE leagues SET description = $2, banner_url = $3, tournament_name = $4, founded_year = $5 WHERE id = $1`,
+    [leagueId, text(input.description), url(input.banner_url), text(input.tournament_name, 80), founded],
+  );
+  await client.query('DELETE FROM league_people WHERE league_id = $1', [leagueId]);
+  for (const [i, p] of people.entries()) {
+    await client.query(
+      'INSERT INTO league_people (league_id, name, role, photo_url, position) VALUES ($1, $2, $3, $4, $5)',
+      [leagueId, p.name, p.role, p.photo_url, i],
+    );
+  }
+  await client.query('DELETE FROM league_champions WHERE league_id = $1', [leagueId]);
+  for (const c of champions) {
+    await client.query(
+      'INSERT INTO league_champions (league_id, year, champion_name, runner_up_name) VALUES ($1, $2, $3, $4)',
+      [leagueId, c.year, c.champion, c.runner],
+    );
+  }
+  await audit(client, 'edit_league', 'league', leagueId,
+    { description: before.description, banner_url: before.banner_url },
+    { name: before.name, people: people.length, champions: champions.length });
+}

@@ -3,9 +3,10 @@ import { api } from '../api.js';
 import Queue from './Queue.jsx';
 import Emcees from './Emcees.jsx';
 import Activity from './Activity.jsx';
+import Leagues from './Leagues.jsx';
 import './admin.css';
 
-const PAGES = { queue: 'Review queue', emcees: 'Emcees', activity: 'Activity' };
+const PAGES = { queue: 'Review queue', emcees: 'Emcees', leagues: 'Leagues', activity: 'Activity' };
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -91,6 +92,7 @@ export default function AdminApp() {
       <main className="content">
         {page === 'queue' && <Queue onAuthError={onAuthError} />}
         {page === 'emcees' && <Emcees onAuthError={onAuthError} />}
+        {page === 'leagues' && <Leagues onAuthError={onAuthError} />}
         {page === 'activity' && <Activity onAuthError={onAuthError} />}
       </main>
     </div>
