@@ -12,7 +12,7 @@ function describe(a) {
     case 'unapprove': return `Undid an approval${after.removed_emcees?.length ? ` (removed ${after.removed_emcees.map((e) => e.display_name).join(', ')})` : ''}`;
     case 'set_status': return `Moved a video from ${before.parse_status} to ${after.parse_status}`;
     case 'rename': return `Renamed ${before.display_name} to ${after.display_name}`;
-    case 'edit_league': return `Edited ${after.name}'s page (${after.people} people, ${after.champions} champions)`;
+    case 'edit_league': return `Edited ${after.name}'s page (${after.champions} champions)`;
     case 'merge': return `Merged ${before.merged?.display_name} into ${after.kept} (${after.battles_moved} battles)`;
     default: return a.action;
   }

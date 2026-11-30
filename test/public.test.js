@@ -109,20 +109,30 @@ test('leagues list and league page', { skip }, async () => {
   assert.equal(motus.topEmcees, undefined); // replaced by champions
 });
 
-test('league page has description, people and champions linked to profiles', { skip }, async () => {
-  await db.query(`UPDATE leagues SET description = 'First league.\n\nSecond paragraph.', tournament_name = 'Isabuhay', founded_year = 2010 WHERE slug = 'fliptop'`);
-  await db.query(`INSERT INTO league_people (league_id, name, role, position) VALUES (1, 'Anygma', 'Founder and CEO', 0), (1, 'Kuya Kevin', NULL, 1)`);
-  await db.query(`INSERT INTO league_champions (league_id, year, champion_name, runner_up_name)
-                  VALUES (1, 2024, 'GL', 'Vitrum'), (1, 2025, 'Katana', 'Lhipkram'), (1, 2020, 'M Zhayt', 'LHIPKRAM'), (1, 2019, 'Saint Ice', NULL)`);
+test('league page groups champions by tournament and links team members', { skip }, async () => {
+  await db.query(`UPDATE leagues SET description = 'First league.', founded_year = 2010 WHERE slug = 'fliptop'`);
+  await db.query(`INSERT INTO league_champions (league_id, series, event, year, champion_name, position) VALUES
+    (1, 'Isabuhay', NULL, 2025, 'Katana', 0),
+    (1, 'Isabuhay', NULL, 2019, 'Saint Ice', 1),
+    (1, 'Isabuhay', NULL, 2018, 'saint ice', 2),
+    (1, 'Dos por Dos', NULL, 2024, 'Lhipkram & Empithri', 3),
+    (1, 'Isabuhay', NULL, 2020, 'Lhipkram', 4),
+    (2, 'Pedestal', 'Pedestal 1', 2022, 'Class G', 0),
+    (2, 'Pedestal', 'Pedestal 2', 2023, 'KIDLAT', 1)`);
   const { body } = await get('/api/public/leagues/fliptop');
-  assert.equal(body.tournament_name, 'Isabuhay');
   assert.equal(body.founded_year, 2010);
-  assert.deepEqual(body.people.map((p) => [p.name, p.role]), [['Anygma', 'Founder and CEO'], ['Kuya Kevin', null]]);
-  assert.deepEqual(body.champions.map((c) => c.year), [2025, 2024, 2020, 2019]); // newest first
-  assert.equal(body.champions[3].cover.youtube_video_id, 'yt1'); // picture from Saint Ice's latest battle
-  assert.equal(body.champions[0].cover, null); // no profile, no picture
-  assert.equal(body.champions[0].runner_up_slug, 'lhipkram'); // linked: Lhipkram has a profile
-  assert.equal(body.champions[2].runner_up_slug, 'lhipkram'); // any spelling links
-  assert.equal(body.champions[0].champion_slug, null); // Katana has no profile here yet
-  assert.equal(body.cover.youtube_video_id, 'yt1');
+  assert.equal(body.people, undefined);
+  assert.deepEqual(body.champions.map((g) => g.series), ['Isabuhay', 'Dos por Dos']); // editor order
+  const isa = body.champions[0].items;
+  assert.deepEqual(isa.map((c) => c.year), [2025, 2020, 2019, 2018]); // newest first
+  assert.equal(isa[0].members[0].slug, null); // Katana has no profile here
+  assert.equal(isa[0].cover, null);
+  assert.equal(isa[2].members[0].slug, 'saint-ice');
+  assert.equal(isa[2].cover.youtube_video_id, 'yt1');
+  const team = body.champions[1].items[0];
+  assert.deepEqual(team.members, [{ name: 'Lhipkram', slug: 'lhipkram' }, { name: 'Empithri', slug: null }]); // Empithri's battle is hidden
+  assert.ok(team.cover); // picture from Lhipkram
+
+  const motus = (await get('/api/public/leagues/motus')).body;
+  assert.deepEqual(motus.champions[0].items.map((c) => [c.event, c.members[0].slug]), [['Pedestal 2', 'kidlat'], ['Pedestal 1', null]]);
 });

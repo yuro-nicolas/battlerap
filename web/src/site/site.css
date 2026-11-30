@@ -491,29 +491,6 @@ a.pill:hover { border-color: var(--text); }
 }
 .about { display: flex; flex-direction: column; gap: 14px; max-width: 66ch; font-size: 1.125rem; line-height: 1.6; color: #e6e6e6; }
 
-.people { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 28px; }
-.person { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 150px; text-align: center; }
-.person-photo {
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background:
-    linear-gradient(135deg, rgba(255, 46, 147, 0.5), rgba(0, 0, 0, 0) 60%),
-    linear-gradient(315deg, rgba(30, 184, 255, 0.5), rgba(0, 0, 0, 0) 60%),
-    var(--raised);
-  font-family: var(--tight);
-  font-stretch: 62%;
-  font-weight: 900;
-  font-size: 2.75rem;
-}
-.person-photo img { width: 100%; height: 100%; object-fit: cover; }
-a.person:hover .person-photo { box-shadow: 0 0 0 2px var(--text); }
-.person-name { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.375rem; line-height: 1.1; }
-.person-role { color: var(--muted); font-size: 0.9375rem; line-height: 1.3; }
-
 /* Champions row: the year sits over the top of each card, outlined like the Top 10 ranks */
 .rail-track > .ecard.champ { flex-basis: clamp(170px, 15vw, 220px); }
 .ecard.champ { position: relative; padding-top: 30px; }
@@ -534,6 +511,19 @@ a.person:hover .person-photo { box-shadow: 0 0 0 2px var(--text); }
 }
 .ecard.champ:first-child .year-mark { -webkit-text-stroke-color: var(--yellow); }
 .ecard.champ .titles { position: absolute; top: 10px; right: 10px; z-index: 1; margin: 0; }
+.ecard-event {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--body);
+  font-stretch: 100%;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  text-transform: none;
+  color: #d8d8d8;
+}
+.ecard-name .amp { font-stretch: 62%; color: var(--muted); }
+.ecard-name a:hover { text-decoration: underline; }
 div.ecard.champ:hover .ecard-media { box-shadow: none; }
 div.ecard.champ:hover .ecard-media .thumb { transform: none; }
 .titles { font-family: var(--body); font-stretch: 100%; font-weight: 700; font-size: 0.75rem; color: #000; background: var(--yellow); border-radius: 999px; padding: 2px 8px; }
@@ -541,7 +531,4 @@ div.ecard.champ:hover .ecard-media .thumb { transform: none; }
 
 @media (max-width: 860px) {
   .banner { min-height: 340px; }
-  .people { gap: 18px; }
-  .person { width: 130px; }
-  .person-photo { width: 100px; height: 100px; }
 }

@@ -341,8 +341,8 @@ export async function bulkApproveVideos(client, videoIds) {
 }
 
 /**
- * Saves a league's page: description, banner, tournament name, people and champions.
- * People and champions are replaced as a whole with the lists given.
+ * Saves a league's page: description, banner and champions.
+ * Champions are replaced as a whole with the list given, in that order.
  */
 export async function saveLeaguePage(client, leagueId, input) {
   const text = (v, max = 5000) => {
@@ -364,39 +364,37 @@ export async function saveLeaguePage(client, leagueId, input) {
     throw new HttpError(400, 'Founded year should be a year like 2010');
   }
 
-  const people = (Array.isArray(input.people) ? input.people : [])
-    .map((p) => ({ name: text(p.name, 120), role: text(p.role, 120), photo_url: url(p.photo_url) }))
-    .filter((p) => p.name);
-
   const champions = (Array.isArray(input.champions) ? input.champions : [])
-    .map((c) => ({ year: Number(c.year), champion: text(c.champion_name, 120), runner: text(c.runner_up_name, 120) }))
-    .filter((c) => c.year || c.champion);
+    .map((c) => ({
+      series: text(c.series, 80),
+      event: text(c.event, 120),
+      year: Number(c.year),
+      champion: text(c.champion_name, 160),
+    }))
+    .filter((c) => c.year || c.champion || c.event);
   for (const c of champions) {
     if (!Number.isInteger(c.year) || c.year < 1980 || c.year > 2100) throw new HttpError(400, `"${c.year || ''}" isn't a valid year`);
-    if (!c.champion) throw new HttpError(400, `${c.year} needs a champion`);
+    if (!c.champion) throw new HttpError(400, `${c.year}${c.event ? ` ${c.event}` : ''} needs a champion`);
+    if (!c.series) throw new HttpError(400, `${c.year} ${c.champion} needs a tournament name`);
   }
-  const years = champions.map((c) => c.year);
-  if (new Set(years).size !== years.length) throw new HttpError(400, 'Each year can only have one champion');
+  const keys = champions.map((c) => `${c.series}|${c.year}|${c.event ?? ''}`);
+  if (new Set(keys).size !== keys.length) {
+    throw new HttpError(400, 'A tournament can only have one champion per year. Add an edition name to tell two apart');
+  }
 
   await client.query(
     `UPDATE leagues SET description = $2, banner_url = $3, tournament_name = $4, founded_year = $5 WHERE id = $1`,
     [leagueId, text(input.description), url(input.banner_url), text(input.tournament_name, 80), founded],
   );
-  await client.query('DELETE FROM league_people WHERE league_id = $1', [leagueId]);
-  for (const [i, p] of people.entries()) {
-    await client.query(
-      'INSERT INTO league_people (league_id, name, role, photo_url, position) VALUES ($1, $2, $3, $4, $5)',
-      [leagueId, p.name, p.role, p.photo_url, i],
-    );
-  }
   await client.query('DELETE FROM league_champions WHERE league_id = $1', [leagueId]);
-  for (const c of champions) {
+  for (const [i, c] of champions.entries()) {
     await client.query(
-      'INSERT INTO league_champions (league_id, year, champion_name, runner_up_name) VALUES ($1, $2, $3, $4)',
-      [leagueId, c.year, c.champion, c.runner],
+      `INSERT INTO league_champions (league_id, series, event, year, champion_name, position)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [leagueId, c.series, c.event, c.year, c.champion, i],
     );
   }
   await audit(client, 'edit_league', 'league', leagueId,
     { description: before.description, banner_url: before.banner_url },
-    { name: before.name, people: people.length, champions: champions.length });
+    { name: before.name, champions: champions.length });
 }

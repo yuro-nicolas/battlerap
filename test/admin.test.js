@@ -180,23 +180,33 @@ test('approve all respects the filters and creates each emcee once', { skip }, a
   assert.equal(hotel.length, 0);
 });
 
-test('league page editor saves and validates', { skip }, async () => {
+test('league page editor saves tournaments, editions and teams, and validates', { skip }, async () => {
   const page = {
     description: 'About the league.',
     banner_url: '/banners/fliptop.jpg',
-    tournament_name: 'Isabuhay',
     founded_year: '2010',
-    people: [{ name: 'Anygma', role: 'Founder and CEO' }, { name: '  ', role: 'ignored blank row' }],
-    champions: [{ year: '2013', champion_name: 'Aklas', runner_up_name: 'BLKD' }, { year: '2014', champion_name: 'Batas', runner_up_name: '' }],
+    champions: [
+      { series: 'Isabuhay', year: '2013', champion_name: 'Aklas' },
+      { series: 'Dos por Dos', year: '2012', champion_name: 'Shehyee & Smugglaz' },
+      { series: 'Pedestal', event: 'Pedestal 1', year: '2022', champion_name: 'Class G' },
+      { series: 'Pedestal', event: 'Pedestal 2', year: '2022', champion_name: 'Someone' }, // same year, different edition
+      { series: '', event: '', year: '', champion_name: '' }, // blank row ignored
+    ],
   };
   assert.equal((await api('PUT', '/api/admin/leagues/1', page)).status, 200);
   const saved = (await api('GET', '/api/admin/leagues/1')).body;
-  assert.equal(saved.people.length, 1);
-  assert.deepEqual(saved.champions.map((c) => [c.year, c.champion_name, c.runner_up_name]), [[2014, 'Batas', null], [2013, 'Aklas', 'BLKD']]);
+  assert.deepEqual(saved.champions.map((c) => [c.series, c.event, c.year, c.champion_name]), [
+    ['Isabuhay', null, 2013, 'Aklas'],
+    ['Dos por Dos', null, 2012, 'Shehyee & Smugglaz'],
+    ['Pedestal', 'Pedestal 1', 2022, 'Class G'],
+    ['Pedestal', 'Pedestal 2', 2022, 'Someone'],
+  ]);
 
-  const dupe = await api('PUT', '/api/admin/leagues/1', { ...page, champions: [...page.champions, { year: '2013', champion_name: 'X' }] });
+  const dupe = await api('PUT', '/api/admin/leagues/1', { ...page, champions: [...page.champions, { series: 'Isabuhay', year: '2013', champion_name: 'X' }] });
   assert.equal(dupe.status, 400);
+  const noSeries = await api('PUT', '/api/admin/leagues/1', { ...page, champions: [{ series: '', year: '2013', champion_name: 'X' }] });
+  assert.equal(noSeries.status, 400);
   const badUrl = await api('PUT', '/api/admin/leagues/1', { ...page, banner_url: 'javascript:alert(1)' });
   assert.equal(badUrl.status, 400);
-  assert.equal((await api('GET', '/api/admin/leagues/1')).body.champions.length, 2); // failed saves change nothing
+  assert.equal((await api('GET', '/api/admin/leagues/1')).body.champions.length, 4); // failed saves change nothing
 });

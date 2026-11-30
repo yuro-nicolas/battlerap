@@ -112,7 +112,9 @@ body { margin: 0; }
 .admin textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; resize: vertical; }
 .admin .row3 { display: grid; grid-template-columns: 2fr 1fr 120px; gap: 12px; }
 .admin .item-row { display: grid; grid-template-columns: 1fr 1.3fr 1.3fr auto auto auto; gap: 8px; align-items: center; }
-.admin .item-row.champs, .admin .item-row.head { grid-template-columns: 100px 1fr 1fr auto; }
+.admin .item-row.champs { grid-template-columns: 1fr 1fr 80px 1.4fr 36px 36px 36px 84px; }
+.admin .item-row.champs button { padding-left: 0; padding-right: 0; }
+.admin .row2 { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
 .admin .item-row.head { color: var(--muted); font-size: 13px; font-weight: 600; }
 .admin .fieldset > button, .admin fieldset > button { justify-self: start; }
 .admin .save-bar { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--bg) 30%); }

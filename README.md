@@ -109,11 +109,12 @@ npm run web    # http://localhost:5173
 
 ## League pages
 
-Each league page shows a banner, a description, the people behind the league and its tournament champions. Edit them in the admin panel under **Leagues**.
+Each league page shows a banner, a description and one swipeable row of champions per tournament. Edit them in the admin panel under **Leagues**.
 
-- Fill in FlipTop's page (description, Anygma and Kuya Kevin, Isabuhay champions 2013–2025): `npm run seed:fliptop`
+- Fill in FlipTop (Isabuhay, Dos por Dos), Motus (Pedestal) and Sunugan (its tournaments): `npm run seed:leagues`
+- Each champion has a tournament (one row on the page each), an optional edition (shown on the card, e.g. "Pedestal 4"), a year and a name. Write teams as `A & B`: each member links to their profile.
 - Banner images: put a file in `web/public/banners/` and set the link to `/banners/<file>`, or paste any `https://` image link. With no banner, the newest battle's thumbnail is used.
-- Champion and people names link to emcee profiles automatically when a profile exists under that name or any alias.
+- Champion names link to emcee profiles automatically when a profile with visible battles exists under that name or any alias.
 
 ## Public site
 

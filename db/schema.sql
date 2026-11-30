@@ -175,3 +175,16 @@ CREATE TABLE IF NOT EXISTS league_champions (
   runner_up_name  TEXT,
   UNIQUE (league_id, year)
 );
+
+-- Several tournaments per league. `series` groups champions into one row on the page
+-- (Isabuhay, Dos por Dos, Pedestal); `event` names a specific edition or one-off
+-- tournament (Pedestal 1, Sunugan sa Kumu 2.0). A team champion is written "A & B".
+ALTER TABLE league_champions ADD COLUMN IF NOT EXISTS series TEXT;
+ALTER TABLE league_champions ADD COLUMN IF NOT EXISTS event TEXT;
+ALTER TABLE league_champions ADD COLUMN IF NOT EXISTS position INT NOT NULL DEFAULT 0;
+ALTER TABLE league_champions DROP CONSTRAINT IF EXISTS league_champions_league_id_year_key;
+UPDATE league_champions c SET series = coalesce(l.tournament_name, 'Champions')
+  FROM leagues l WHERE l.id = c.league_id AND c.series IS NULL;
+ALTER TABLE league_champions ALTER COLUMN series SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS league_champions_unique
+  ON league_champions (league_id, series, year, coalesce(event, ''));

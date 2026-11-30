@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
-const blankPerson = { name: '', role: '', photo_url: '' };
-const blankChampion = { year: '', champion_name: '', runner_up_name: '' };
+const blankChampion = { series: '', event: '', year: '', champion_name: '' };
 
 export default function Leagues({ onAuthError }) {
   const [leagues, setLeagues] = useState([]);
@@ -29,14 +28,19 @@ export default function Leagues({ onAuthError }) {
     setForm(null);
     api(`/admin/leagues/${leagueId}`).then((l) => setForm({
       ...l,
-      people: l.people.map((p) => ({ ...blankPerson, ...p, role: p.role ?? '', photo_url: p.photo_url ?? '' })),
-      champions: l.champions.map((c) => ({ ...c, runner_up_name: c.runner_up_name ?? '' })),
+      champions: l.champions.map((c) => ({ ...blankChampion, ...c, event: c.event ?? '' })),
     })).catch(onError);
   }, [leagueId, onError]);
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const setItem = (list, i, key, value) => setForm((f) => ({ ...f, [list]: f[list].map((x, j) => (j === i ? { ...x, [key]: value } : x)) }));
-  const addItem = (list, blank, atStart = false) => setForm((f) => ({ ...f, [list]: atStart ? [{ ...blank }, ...f[list]] : [...f[list], { ...blank }] }));
+  // A new row copies the tournament of the row above it, since most rows continue a series.
+  const addChampion = (after) => setForm((f) => {
+    const next = [...f.champions];
+    const base = next[after] ?? next.at(-1);
+    next.splice(after + 1, 0, { ...blankChampion, series: base?.series ?? '' });
+    return { ...f, champions: next };
+  });
   const removeItem = (list, i) => setForm((f) => ({ ...f, [list]: f[list].filter((_, j) => j !== i) }));
   const moveItem = (list, i, dir) => setForm((f) => {
     const next = [...f[list]];
@@ -75,12 +79,9 @@ export default function Leagues({ onAuthError }) {
             <label>Description <span className="hint">Leave a blank line between paragraphs.</span>
               <textarea rows={6} value={form.description ?? ''} onChange={(e) => set('description', e.target.value)} />
             </label>
-            <div className="row3">
+            <div className="row2">
               <label>Banner image link <span className="hint">https://… or /banners/file.jpg</span>
                 <input value={form.banner_url ?? ''} onChange={(e) => set('banner_url', e.target.value)} placeholder="Uses the newest battle's thumbnail if empty" />
-              </label>
-              <label>Tournament name
-                <input value={form.tournament_name ?? ''} onChange={(e) => set('tournament_name', e.target.value)} placeholder="Isabuhay" />
               </label>
               <label>Founded
                 <input inputMode="numeric" value={form.founded_year ?? ''} onChange={(e) => set('founded_year', e.target.value)} placeholder="2010" />
@@ -89,32 +90,24 @@ export default function Leagues({ onAuthError }) {
           </fieldset>
 
           <fieldset>
-            <legend>People behind the league <span className="hint">Shown in this order. Names link to an emcee profile when one exists.</span></legend>
-            {form.people.map((p, i) => (
-              <div key={i} className="item-row">
-                <input value={p.name} onChange={(e) => setItem('people', i, 'name', e.target.value)} placeholder="Name" aria-label="Name" />
-                <input value={p.role} onChange={(e) => setItem('people', i, 'role', e.target.value)} placeholder="Role, e.g. Founder and CEO" aria-label="Role" />
-                <input value={p.photo_url} onChange={(e) => setItem('people', i, 'photo_url', e.target.value)} placeholder="Photo link (optional)" aria-label="Photo link" />
-                <button type="button" onClick={() => moveItem('people', i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
-                <button type="button" onClick={() => moveItem('people', i, 1)} disabled={i === form.people.length - 1} aria-label="Move down">↓</button>
-                <button type="button" onClick={() => removeItem('people', i)}>Remove</button>
-              </div>
-            ))}
-            <button type="button" onClick={() => addItem('people', blankPerson)}>Add a person</button>
-          </fieldset>
-
-          <fieldset>
-            <legend>{form.tournament_name || 'Tournament'} champions</legend>
-            <div className="item-row head"><span>Year</span><span>Champion</span><span>Runner-up</span></div>
+            <legend>Champions <span className="hint">Each tournament becomes its own row on the page, in the order it first appears here. Write teams as "A &amp; B".</span></legend>
+            <div className="item-row champs head"><span>Tournament</span><span>Edition (optional)</span><span>Year</span><span>Champion</span></div>
             {form.champions.map((c, i) => (
               <div key={i} className="item-row champs">
+                <input value={c.series} onChange={(e) => setItem('champions', i, 'series', e.target.value)} placeholder="Isabuhay" aria-label="Tournament" list="series-list" />
+                <input value={c.event} onChange={(e) => setItem('champions', i, 'event', e.target.value)} placeholder="Optional" aria-label="Edition" />
                 <input inputMode="numeric" value={c.year} onChange={(e) => setItem('champions', i, 'year', e.target.value)} placeholder="2026" aria-label="Year" />
-                <input value={c.champion_name} onChange={(e) => setItem('champions', i, 'champion_name', e.target.value)} placeholder="Champion" aria-label="Champion" />
-                <input value={c.runner_up_name} onChange={(e) => setItem('champions', i, 'runner_up_name', e.target.value)} placeholder="Runner-up" aria-label="Runner-up" />
+                <input value={c.champion_name} onChange={(e) => setItem('champions', i, 'champion_name', e.target.value)} placeholder="Champion, or A & B" aria-label="Champion" />
+                <button type="button" onClick={() => addChampion(i)} aria-label="Add a row below">+</button>
+                <button type="button" onClick={() => moveItem('champions', i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
+                <button type="button" onClick={() => moveItem('champions', i, 1)} disabled={i === form.champions.length - 1} aria-label="Move down">↓</button>
                 <button type="button" onClick={() => removeItem('champions', i)}>Remove</button>
               </div>
             ))}
-            <button type="button" onClick={() => addItem('champions', blankChampion, true)}>Add a year</button>
+            <datalist id="series-list">
+              {[...new Set(form.champions.map((c) => c.series).filter(Boolean))].map((x) => <option key={x} value={x} />)}
+            </datalist>
+            <button type="button" onClick={() => addChampion(form.champions.length - 1)}>Add a champion</button>
           </fieldset>
 
           <div className="save-bar">

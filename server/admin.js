@@ -163,15 +163,15 @@ export function adminRouter() {
   r.get('/leagues/:id', async (req, res) => {
     const leagueId = id(req.params.id);
     const { rows } = await query(
-      'SELECT id, name, slug, description, banner_url, tournament_name, founded_year FROM leagues WHERE id = $1',
+      'SELECT id, name, slug, description, banner_url, founded_year FROM leagues WHERE id = $1',
       [leagueId],
     );
     if (!rows.length) throw new HttpError(404, 'League not found');
-    const [people, champions] = await Promise.all([
-      query('SELECT name, role, photo_url FROM league_people WHERE league_id = $1 ORDER BY position, id', [leagueId]),
-      query('SELECT year, champion_name, runner_up_name FROM league_champions WHERE league_id = $1 ORDER BY year DESC', [leagueId]),
-    ]);
-    res.json({ ...rows[0], people: people.rows, champions: champions.rows });
+    const champions = await query(
+      'SELECT series, event, year, champion_name FROM league_champions WHERE league_id = $1 ORDER BY position, id',
+      [leagueId],
+    );
+    res.json({ ...rows[0], champions: champions.rows });
   });
 
   r.put('/leagues/:id', async (req, res) => {

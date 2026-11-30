@@ -1,27 +1,35 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BattleCard, Pager, Rail, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
 
-function initials(name) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-}
-
-/** A champion in the tournament row: their latest battle as the picture, the year as the big number. */
+/** A champion in a tournament row: their latest battle as the picture, the year as the big number. */
 function ChampionCard({ champ, titles }) {
+  const solo = champ.members.length === 1 ? champ.members[0] : null;
+  const names = champ.members.map((m, i) => (
+    <span key={m.name}>
+      {i > 0 && <span className="amp"> &amp; </span>}
+      {!solo && m.slug ? <Link to={`/emcees/${m.slug}`}>{m.name}</Link> : m.name}
+    </span>
+  ));
   const body = (
     <>
       <span className="year-mark" aria-hidden="true">{champ.year}</span>
       <span className="ecard-media">
         <Thumb videoId={champ.cover?.youtube_video_id} src={champ.cover?.thumbnail_url} label={champ.champion_name} />
         {titles > 1 && <span className="titles">{titles}× champion</span>}
-        <span className="ecard-name">{champ.champion_name}</span>
+        <span className="ecard-name">
+          {champ.event && <span className="ecard-event">{champ.event}</span>}
+          {names}
+        </span>
       </span>
     </>
   );
-  const label = `${champ.year} champion ${champ.champion_name}`;
-  return champ.champion_slug
-    ? <Link to={`/emcees/${champ.champion_slug}`} className="ecard champ" aria-label={label}>{body}</Link>
+  const label = `${champ.event || champ.year} champion: ${champ.champion_name}`;
+  return solo?.slug
+    ? <Link to={`/emcees/${solo.slug}`} className="ecard champ" aria-label={label}>{body}</Link>
     : <div className="ecard champ" aria-label={label}>{body}</div>;
 }
+
+const railTitle = (series) => (/champions?$/i.test(series) ? series : `${series} champions`);
 
 export default function League() {
   const { slug } = useParams();
@@ -33,11 +41,6 @@ export default function League() {
   useTitle(l?.name);
   if (!l) return <Status state={league} notFound="That league isn't in the archive." />;
   const b = battles.data;
-  const tournament = l.tournament_name || 'Tournament';
-
-  // Count titles so multiple-time champions get noted.
-  const titles = {};
-  for (const c of l.champions) titles[c.champion_name] = (titles[c.champion_name] ?? 0) + 1;
 
   return (
     <article>
@@ -65,35 +68,18 @@ export default function League() {
           </section>
         )}
 
-        {l.people.length > 0 && (
-          <section>
-            <h2 className="section-title">The people behind {l.name}</h2>
-            <ul className="people">
-              {l.people.map((p) => {
-                const body = (
-                  <>
-                    <span className="person-photo">
-                      {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <span aria-hidden="true">{initials(p.name)}</span>}
-                    </span>
-                    <span className="person-name">{p.name}</span>
-                    {p.role && <span className="person-role">{p.role}</span>}
-                  </>
-                );
-                return (
-                  <li key={p.name}>
-                    {p.emcee_slug ? <Link to={`/emcees/${p.emcee_slug}`} className="person">{body}</Link> : <div className="person">{body}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        {l.champions.length > 0 && (
-          <Rail title={`${tournament} champions`}>
-            {l.champions.map((c) => <ChampionCard key={c.year} champ={c} titles={titles[c.champion_name]} />)}
-          </Rail>
-        )}
+        {l.champions.map((group) => {
+          // Count titles within the tournament so multiple-time champions get noted.
+          const titles = {};
+          for (const c of group.items) titles[c.champion_name] = (titles[c.champion_name] ?? 0) + 1;
+          return (
+            <Rail key={group.series} title={railTitle(group.series)}>
+              {group.items.map((c) => (
+                <ChampionCard key={`${c.year}-${c.event ?? ''}-${c.champion_name}`} champ={c} titles={titles[c.champion_name]} />
+              ))}
+            </Rail>
+          );
+        })}
 
         <section>
           <h2 className="section-title">All battles</h2>

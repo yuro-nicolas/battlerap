@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { query } from '../src/db.js';
 import { HttpError } from './services.js';
+import { normalizeAlias } from '../src/parser.js';
 
 const PAGE = 30;
 
@@ -260,28 +261,10 @@ export function publicRouter() {
     if (!rows.length) throw new HttpError(404, 'League not found');
     const league = rows[0];
 
-    // Names link to an emcee profile when one exists under that name or an alias.
-    const PROFILE = (col) => `(
-      SELECT e.slug FROM emcee_aliases a JOIN emcees e ON e.id = a.emcee_id
-      WHERE a.normalized_alias = regexp_replace(lower(${col}), '[^a-z0-9]', '', 'g') LIMIT 1)`;
-    const [people, champions, cover] = await Promise.all([
+    const [champions, cover] = await Promise.all([
       query(
-        `SELECT p.name, p.role, p.photo_url, ${PROFILE('p.name')} AS emcee_slug
-         FROM league_people p WHERE p.league_id = $1 ORDER BY p.position, p.id`,
-        [league.id],
-      ),
-      query(
-        `SELECT c.year, c.champion_name, c.runner_up_name,
-                ${PROFILE('c.champion_name')} AS champion_slug,
-                ${PROFILE('c.runner_up_name')} AS runner_up_slug,
-                (SELECT jsonb_build_object('thumbnail_url', v.thumbnail_url, 'youtube_video_id', v.youtube_video_id)
-                 FROM emcee_aliases a
-                 JOIN battle_participants tp ON tp.emcee_id = a.emcee_id
-                 JOIN battles tb ON tb.id = tp.battle_id AND tb.status = 'published'
-                 JOIN videos v ON v.id = tb.video_id
-                 WHERE a.normalized_alias = regexp_replace(lower(c.champion_name), '[^a-z0-9]', '', 'g')
-                 ORDER BY tb.battle_date DESC NULLS LAST LIMIT 1) AS cover
-         FROM league_champions c WHERE c.league_id = $1 ORDER BY c.year DESC`,
+        `SELECT series, event, year, champion_name, position FROM league_champions
+         WHERE league_id = $1 ORDER BY year DESC, position`,
         [league.id],
       ),
       // Banner fallback: the league's newest battle thumbnail.
@@ -292,11 +275,50 @@ export function publicRouter() {
         [league.id],
       ),
     ]);
+
+    // Team champions are written "A & B". Each member links to their profile when one exists
+    // under that name or any alias, and the card uses the first linked member's latest battle.
+    const split = (name) => name.split(/\s*&\s*/).map((m) => m.trim()).filter(Boolean);
+    const norms = [...new Set(champions.rows.flatMap((c) => split(c.champion_name).map(normalizeAlias)))];
+    const profiles = norms.length ? (await query(
+      `SELECT DISTINCT ON (a.normalized_alias) a.normalized_alias, e.slug,
+              v.youtube_video_id, v.thumbnail_url
+       FROM emcee_aliases a
+       JOIN emcees e ON e.id = a.emcee_id
+       -- Only profiles with a visible battle: their page would be empty otherwise.
+       JOIN battle_participants bp ON bp.emcee_id = e.id
+       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+       LEFT JOIN videos v ON v.id = b.video_id
+       WHERE a.normalized_alias = ANY($1)
+       ORDER BY a.normalized_alias, b.battle_date DESC NULLS LAST`,
+      [norms],
+    )).rows : [];
+    const byNorm = new Map(profiles.map((p) => [p.normalized_alias, p]));
+
+    // One group per series, in the order the series first appear in the editor.
+    const groups = new Map();
+    for (const c of [...champions.rows].sort((a, b) => a.position - b.position)) {
+      if (!groups.has(c.series)) groups.set(c.series, []);
+    }
+    for (const c of champions.rows) {
+      const members = split(c.champion_name).map((name) => {
+        const p = byNorm.get(normalizeAlias(name));
+        return { name, slug: p?.slug ?? null };
+      });
+      const withCover = split(c.champion_name).map((name) => byNorm.get(normalizeAlias(name))).find((p) => p?.youtube_video_id || p?.thumbnail_url);
+      groups.get(c.series).push({
+        year: c.year,
+        event: c.event,
+        champion_name: c.champion_name,
+        members,
+        cover: withCover ? { youtube_video_id: withCover.youtube_video_id, thumbnail_url: withCover.thumbnail_url } : null,
+      });
+    }
+
     res.json({
       ...league,
       id: undefined,
-      people: people.rows,
-      champions: champions.rows,
+      champions: [...groups.entries()].map(([series, items]) => ({ series, items })),
       cover: cover.rows[0] ?? null,
     });
   });

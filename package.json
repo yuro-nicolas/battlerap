@@ -7,7 +7,7 @@
   "scripts": {
     "migrate": "node scripts/migrate.js",
     "seed": "node scripts/seed.js",
-    "seed:fliptop": "node scripts/seed-fliptop.js",
+    "seed:leagues": "node scripts/seed-leagues.js",
     "add-source": "node scripts/add-source.js",
     "collect": "node scripts/collect.js",
     "reparse": "node scripts/reparse.js",
