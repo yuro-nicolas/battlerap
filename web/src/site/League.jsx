@@ -1,5 +1,5 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BattleRow, Pager, Status, n, useApi, useTitle, year } from './shared.jsx';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { BattleCard, EmceeCard, Pager, Rail, Status, n, useApi, useTitle, year } from './shared.jsx';
 
 export default function League() {
   const { slug } = useParams();
@@ -13,33 +13,23 @@ export default function League() {
   const b = battles.data;
 
   return (
-    <article>
-      <h1 className="page-title">{l.name}</h1>
-      <p className="lede">
-        {n(l.battles)} battles and {n(l.emcees)} emcees{l.first ? `, ${year(l.first)} to ${year(l.last)}` : ''}.
-      </p>
-      <div className="home-cols">
-        <section>
-          <h2 className="section-title">Battles</h2>
-          {b ? (
-            <>
-              <ul className="blist">{b.items.map((x) => <BattleRow key={x.id} battle={x} showLeague={false} />)}</ul>
-              <Pager page={b.page} total={b.total} pageSize={b.pageSize} onPage={(p) => setParams({ page: String(p) })} />
-            </>
-          ) : <Status state={battles} />}
-        </section>
-        <section>
-          <h2 className="section-title">Most battles here</h2>
-          <ol className="ranked">
-            {l.topEmcees.map((e) => (
-              <li key={e.slug}>
-                <Link to={`/emcees/${e.slug}`}>{e.name}</Link>
-                <span className="ranked-n">{n(e.battles)}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </div>
-    </article>
+    <div className="stack narrow-top">
+      <header className="page-head">
+        <h1 className="page-title">{l.name}</h1>
+        <p className="count-line">{n(l.battles)} battles and {n(l.emcees)} emcees{l.first ? `, ${year(l.first)} to ${year(l.last)}` : ''}</p>
+      </header>
+      <Rail title={`Most battles in ${l.name}`}>
+        {l.topEmcees.map((e, i) => <EmceeCard key={e.slug} emcee={e} rank={i < 10 ? i + 1 : undefined} />)}
+      </Rail>
+      <section>
+        <h2 className="section-title">All battles</h2>
+        {b ? (
+          <>
+            <div className="grid">{b.items.map((x) => <BattleCard key={x.id} battle={x} showLeague={false} />)}</div>
+            <Pager page={b.page} total={b.total} pageSize={b.pageSize} onPage={(p) => setParams({ page: String(p) })} />
+          </>
+        ) : <Status state={battles} />}
+      </section>
+    </div>
   );
 }

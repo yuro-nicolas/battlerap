@@ -26,30 +26,50 @@ const BATTLE_FROM = `
   LEFT JOIN videos v ON v.id = b.video_id
   LEFT JOIN leagues l ON l.id = b.league_id`;
 
+// Thumbnail of emcee `e`'s most recent battle, used as their card image.
+const EMCEE_THUMB = `(
+  SELECT jsonb_build_object('thumbnail_url', v.thumbnail_url, 'youtube_video_id', v.youtube_video_id)
+  FROM battle_participants tp
+  JOIN battles tb ON tb.id = tp.battle_id AND tb.status = 'published'
+  JOIN videos v ON v.id = tb.video_id
+  WHERE tp.emcee_id = e.id
+  ORDER BY tb.battle_date DESC NULLS LAST LIMIT 1
+) AS cover`;
+
 const pageOf = (q) => Math.max(1, Math.min(1000, Number(q.page) || 1));
 
 export function publicRouter() {
   const r = Router();
 
   r.get('/home', async (req, res) => {
-    const [stats, latest, top, leagues] = await Promise.all([
+    const [stats, latest, top, leagues, rows] = await Promise.all([
       query(`SELECT
                (SELECT count(*)::int FROM battles WHERE status = 'published') AS battles,
                (SELECT count(DISTINCT bp.emcee_id)::int FROM battle_participants bp
                   JOIN battles b ON b.id = bp.battle_id AND b.status = 'published') AS emcees,
                (SELECT count(DISTINCT league_id)::int FROM battles WHERE status = 'published') AS leagues`),
       query(`SELECT ${BATTLE_FIELDS} ${BATTLE_FROM} WHERE b.status = 'published'
-             ORDER BY b.battle_date DESC NULLS LAST, b.id DESC LIMIT 13`),
-      query(`SELECT e.display_name AS name, e.slug, count(*)::int AS battles
+             ORDER BY b.battle_date DESC NULLS LAST, b.id DESC LIMIT 16`),
+      query(`SELECT e.display_name AS name, e.slug, count(*)::int AS battles, ${EMCEE_THUMB}
              FROM battle_participants bp
              JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
              JOIN emcees e ON e.id = bp.emcee_id
-             GROUP BY e.id ORDER BY battles DESC, e.display_name LIMIT 12`),
+             GROUP BY e.id ORDER BY battles DESC, e.display_name LIMIT 10`),
       query(`SELECT l.name, l.slug, count(b.id)::int AS battles
              FROM leagues l LEFT JOIN battles b ON b.league_id = l.id AND b.status = 'published'
-             GROUP BY l.id HAVING count(b.id) > 0 ORDER BY battles DESC`),
+             GROUP BY l.id HAVING count(b.id) > 0 ORDER BY battles DESC, l.name`),
+      // The newest 16 battles of each league, for the per-league rows.
+      query(`SELECT * FROM (
+               SELECT ${BATTLE_FIELDS},
+                      row_number() OVER (PARTITION BY b.league_id ORDER BY b.battle_date DESC NULLS LAST, b.id DESC) AS rn
+               ${BATTLE_FROM} WHERE b.status = 'published' AND b.league_id IS NOT NULL
+             ) x WHERE rn <= 16 ORDER BY league_slug, rn`),
     ]);
-    res.json({ stats: stats.rows[0], latest: latest.rows, topEmcees: top.rows, leagues: leagues.rows });
+    const byLeague = leagues.rows.map((l) => ({
+      ...l,
+      items: rows.rows.filter((b) => b.league_slug === l.slug).map(({ rn, ...b }) => b),
+    }));
+    res.json({ stats: stats.rows[0], latest: latest.rows, topEmcees: top.rows, leagues: leagues.rows, leagueRows: byLeague });
   });
 
   r.get('/battles', async (req, res) => {
@@ -116,7 +136,18 @@ export function publicRouter() {
       );
       rematches = r2.rows;
     }
-    res.json({ ...battle, rematches });
+    // More battles featuring anyone from this battle.
+    const related = await query(
+      `SELECT ${BATTLE_FIELDS} ${BATTLE_FROM}
+       WHERE b.status = 'published' AND b.id <> $1 AND NOT (b.id = ANY($2))
+         AND EXISTS (
+           SELECT 1 FROM battle_participants p
+           WHERE p.battle_id = b.id
+             AND p.emcee_id IN (SELECT emcee_id FROM battle_participants WHERE battle_id = $1))
+       ORDER BY b.battle_date DESC NULLS LAST LIMIT 16`,
+      [id, rematches.map((x) => x.id)],
+    );
+    res.json({ ...battle, rematches, related: related.rows });
   });
 
   r.get('/emcees', async (req, res) => {
@@ -131,7 +162,7 @@ export function publicRouter() {
     params.push(60, (page - 1) * 60);
     const { rows } = await query(
       `SELECT e.display_name AS name, e.slug, count(*)::int AS battles,
-              max(b.battle_date) AS last_battle, count(*) OVER()::int AS total
+              max(b.battle_date) AS last_battle, ${EMCEE_THUMB}, count(*) OVER()::int AS total
        FROM emcees e
        JOIN battle_participants bp ON bp.emcee_id = e.id
        JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
@@ -209,7 +240,7 @@ export function publicRouter() {
        FROM leagues l
        JOIN battles b ON b.league_id = l.id AND b.status = 'published'
        LEFT JOIN battle_participants bp ON bp.battle_id = b.id
-       GROUP BY l.id ORDER BY battles DESC`,
+       GROUP BY l.id ORDER BY battles DESC, l.name`,
     );
     res.json(rows);
   });
@@ -229,7 +260,7 @@ export function publicRouter() {
     if (!rows.length) throw new HttpError(404, 'League not found');
     const league = rows[0];
     const top = await query(
-      `SELECT e.display_name AS name, e.slug, count(*)::int AS battles
+      `SELECT e.display_name AS name, e.slug, count(*)::int AS battles, ${EMCEE_THUMB}
        FROM battle_participants bp
        JOIN battles b ON b.id = bp.battle_id AND b.status = 'published' AND b.league_id = $1
        JOIN emcees e ON e.id = bp.emcee_id
@@ -245,7 +276,7 @@ export function publicRouter() {
     const like = `%${q}%`;
     const [emcees, battles] = await Promise.all([
       query(
-        `SELECT e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles
+        `SELECT e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles, ${EMCEE_THUMB}
          FROM emcees e
          JOIN battle_participants bp ON bp.emcee_id = e.id
          JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'

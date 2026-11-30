@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 export function useApi(path) {
@@ -29,8 +29,37 @@ export function useTitle(title) {
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }) : '');
 export const year = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', timeZone: 'Asia/Manila' }) : '');
 export const n = (x) => Number(x ?? 0).toLocaleString('en-PH');
+export const matchupText = (battle) => battle.sides.map((s) => s.members.map((m) => m.name).join(' & ')).join(' vs ');
 
-/** One side of a battle: "Alpha" or "Alpha & Bravo", each name linking to its profile. */
+/** YouTube thumbnail with a typographic fallback when there's no image. */
+export function Thumb({ videoId, src, label, size = 'hq', className = '' }) {
+  const candidates = [
+    size === 'max' && videoId && `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+    src,
+    videoId && `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+  ].filter(Boolean);
+  const [i, setI] = useState(0);
+  useEffect(() => { setI(0); }, [videoId, src]);
+  if (i >= candidates.length) {
+    return <span className={`thumb thumb-empty ${className}`} aria-hidden="true"><span>{label}</span></span>;
+  }
+  return (
+    <img
+      className={`thumb ${className}`}
+      src={candidates[i]}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setI(i + 1)}
+      onLoad={(e) => {
+        // YouTube serves a 120px grey placeholder instead of a 404 for missing maxres images.
+        if (e.currentTarget.naturalWidth <= 120) setI(i + 1);
+      }}
+    />
+  );
+}
+
+/** One side of a battle: "Alpha" or "Alpha & Bravo". */
 export function SideNames({ members, linked = true }) {
   return members.map((m, i) => (
     <span key={m.slug}>
@@ -41,10 +70,10 @@ export function SideNames({ members, linked = true }) {
 }
 
 /** The giant matchup: side A in magenta, side B in cyan, stacked. */
-export function BigMatchup({ battle, linked = true, as: Tag = 'h1' }) {
+export function BigMatchup({ battle, linked = true, as: Tag = 'h1', size = 'xl' }) {
   const two = battle.sides.length === 2;
   return (
-    <Tag className={two ? 'bigmatch' : 'bigmatch multi'}>
+    <Tag className={`bigmatch size-${size}${two ? '' : ' multi'}`}>
       {battle.sides.map((s, i) => (
         <span key={s.side} className="bigmatch-row">
           {i > 0 && <span className="bigmatch-vs">vs</span>}
@@ -57,34 +86,77 @@ export function BigMatchup({ battle, linked = true, as: Tag = 'h1' }) {
   );
 }
 
-/** A row in a battle list. `focus` is an emcee slug whose side should read "vs …". */
-export function BattleRow({ battle, focus, showLeague = true }) {
-  let body;
+/** Thumbnail card for a battle. `focus` (an emcee slug) turns the title into "vs Opponent". */
+export function BattleCard({ battle, focus, showLeague = true }) {
+  let title;
   if (focus) {
     const mine = battle.sides.find((s) => s.members.some((m) => m.slug === focus));
-    const mates = mine ? mine.members.filter((m) => m.slug !== focus) : [];
     const others = battle.sides.filter((s) => s !== mine);
-    body = (
-      <>
-        {mates.length > 0 && <span className="with">with <SideNames members={mates} /> </span>}
-        <span className="vs">vs </span>
-        {others.map((s, i) => (
-          <span key={s.side}>{i > 0 && <span className="vs"> vs </span>}<SideNames members={s.members} /></span>
-        ))}
-      </>
-    );
+    title = <><span className="vs">vs </span>{others.map((s) => s.members.map((m) => m.name).join(' & ')).join(', ')}</>;
   } else {
-    body = battle.sides.map((s, i) => (
-      <span key={s.side}>{i > 0 && <span className="vs"> vs </span>}<SideNames members={s.members} /></span>
+    title = battle.sides.map((s, i) => (
+      <span key={s.side}>{i > 0 && <span className="vs"> vs </span>}{s.members.map((m) => m.name).join(' & ')}</span>
     ));
   }
   return (
-    <li className="brow">
-      <Link to={`/battles/${battle.id}`} className="brow-date">{fmtDate(battle.battle_date)}</Link>
-      <span className="brow-names">{body}</span>
-      {showLeague && battle.league && <Link to={`/leagues/${battle.league_slug}`} className="brow-league">{battle.league}</Link>}
-      <Link to={`/battles/${battle.id}`} className="brow-watch" aria-label="Watch this battle">Watch</Link>
-    </li>
+    <Link to={`/battles/${battle.id}`} className="card">
+      <span className="card-media">
+        <Thumb videoId={battle.youtube_video_id} src={battle.thumbnail_url} label={matchupText(battle)} />
+        {battle.format !== '1v1' && <span className="badge">{battle.format === 'multi' ? `${battle.sides.length}-way` : battle.format}</span>}
+      </span>
+      <span className="card-title">{title}</span>
+      <span className="card-meta">
+        {showLeague && battle.league && <span>{battle.league}</span>}
+        <span>{fmtDate(battle.battle_date)}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** Card for an emcee, using their latest battle's thumbnail. */
+export function EmceeCard({ emcee, rank }) {
+  return (
+    <Link to={`/emcees/${emcee.slug}`} className={rank ? 'ecard ranked' : 'ecard'}>
+      {rank && <span className="rank" aria-label={`Rank ${rank}`}>{rank}</span>}
+      <span className="ecard-media">
+        <Thumb videoId={emcee.cover?.youtube_video_id} src={emcee.cover?.thumbnail_url} label={emcee.name} />
+        <span className="ecard-name">{emcee.name}</span>
+      </span>
+      <span className="card-meta"><span>{n(emcee.battles)} {emcee.battles === 1 ? 'battle' : 'battles'}</span></span>
+    </Link>
+  );
+}
+
+/** A horizontal, swipeable row with arrow buttons on wide screens. */
+export function Rail({ title, to, linkLabel = 'See all', children }) {
+  const track = useRef(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = () => {
+    const el = track.current;
+    if (!el) return;
+    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  const move = (dir) => {
+    const el = track.current;
+    el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  return (
+    <section className="rail">
+      <div className="rail-head">
+        <h2 className="section-title">{title}</h2>
+        {to && <Link to={to} className="rail-link">{linkLabel}</Link>}
+        <span className="rail-arrows">
+          <button type="button" onClick={() => move(-1)} disabled={edges.start} aria-label={`Scroll ${title} left`}>‹</button>
+          <button type="button" onClick={() => move(1)} disabled={edges.end} aria-label={`Scroll ${title} right`}>›</button>
+        </span>
+      </div>
+      <div className="rail-track" ref={track} onScroll={update}>{children}</div>
+    </section>
   );
 }
 
@@ -97,6 +169,18 @@ export function Pager({ page, total, pageSize, onPage }) {
       <span>Page {page} of {n(pages)}</span>
       <button disabled={page >= pages} onClick={() => onPage(page + 1)}>Older</button>
     </nav>
+  );
+}
+
+export function Chips({ value, options, onChange, label }) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" className={value === o.value ? 'chip on' : 'chip'} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

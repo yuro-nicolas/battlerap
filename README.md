@@ -121,7 +121,7 @@ Only approved battles appear. Pages:
 | Leagues and league pages | `/leagues`, `/leagues/:slug` |
 | Search across emcees and battles | `/search?q=` |
 
-Design: tarpaulin print. Archivo (self-hosted) in extra-condensed black for names, magenta for side A, cyan for side B, yellow only for search and keyboard focus.
+Design: a dark, streaming-style archive. Full-bleed hero for the newest battle, thumbnail rows per league, a Top 10 with outlined ranks, and a tab bar on phones. Archivo (self-hosted) in extra-condensed black for names; magenta for side A, cyan for side B; yellow only for keyboard focus. Emcee cards use the thumbnail of their latest battle.
 
 ## Next
 

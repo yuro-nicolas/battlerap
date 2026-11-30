@@ -5,10 +5,12 @@ import { SearchBox } from './Layout.jsx';
 export default function NotFound() {
   useTitle('Page not found');
   return (
-    <>
-      <h1 className="page-title">This page isn't here</h1>
-      <p className="lede">The link may be old. Search for the emcee or battle instead, or go to the <Link to="/">home page</Link>.</p>
+    <div className="stack narrow-top">
+      <header className="page-head">
+        <h1 className="page-title">This page isn't here</h1>
+        <p className="count-line">The link may be old. Search for the emcee or battle, or go back <Link to="/">home</Link>.</p>
+      </header>
       <SearchBox big />
-    </>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { BattleRow, Pager, Status, n, useApi, useTitle } from './shared.jsx';
+import { BattleCard, Chips, Pager, Status, n, useApi, useTitle } from './shared.jsx';
 
 export default function Battles() {
   useTitle('Battles');
@@ -18,43 +18,44 @@ export default function Battles() {
     if (key !== 'page') next.delete('page');
     setParams(next);
   };
-
   const d = state.data;
+
   return (
-    <>
-      <h1 className="page-title">Battles</h1>
-      <form className="filters" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
-        <label>
-          League
-          <select value={league} onChange={(e) => set('league', e.target.value)}>
-            <option value="">All</option>
-            {(leagues.data || []).map((l) => <option key={l.slug} value={l.slug}>{l.name}</option>)}
-          </select>
-        </label>
-        <label>
-          Year
-          <select value={yr} onChange={(e) => set('year', e.target.value)}>
-            <option value="">All</option>
+    <div className="stack narrow-top">
+      <header className="page-head">
+        <h1 className="page-title">Battles</h1>
+        {d && <p className="count-line">{n(d.total)} {d.total === 1 ? 'battle' : 'battles'}{q && <> matching "{q}"</>}</p>}
+      </header>
+
+      <div className="filterbar">
+        <Chips
+          label="League"
+          value={league}
+          onChange={(v) => set('league', v)}
+          options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
+        />
+        <div className="filter-row">
+          <select value={yr} onChange={(e) => set('year', e.target.value)} aria-label="Year">
+            <option value="">Any year</option>
             {(d?.years || []).map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-        </label>
-        <label className="grow">
-          Emcee or title
-          <input name="q" type="search" defaultValue={q} key={q} placeholder="Type a name" />
-        </label>
-      </form>
+          <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
+            <input name="q" type="search" defaultValue={q} key={q} placeholder="Filter by emcee" aria-label="Filter by emcee or title" />
+          </form>
+          {(league || yr || q) && <button type="button" className="clear" onClick={() => setParams({})}>Clear filters</button>}
+        </div>
+      </div>
 
       {!d ? <Status state={state} /> : (
         <>
-          <p className="count-line">{n(d.total)} {d.total === 1 ? 'battle' : 'battles'}</p>
           {d.items.length === 0 ? (
             <p className="status">No battles match. Try another name or clear the filters.</p>
           ) : (
-            <ul className="blist">{d.items.map((b) => <BattleRow key={b.id} battle={b} />)}</ul>
+            <div className="grid">{d.items.map((b) => <BattleCard key={b.id} battle={b} />)}</div>
           )}
           <Pager page={d.page} total={d.total} pageSize={d.pageSize} onPage={(p) => set('page', String(p))} />
         </>
       )}
-    </>
+    </div>
   );
 }

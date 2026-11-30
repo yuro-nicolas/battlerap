@@ -1,5 +1,5 @@
-import { Link, useSearchParams } from 'react-router-dom';
-import { Pager, Status, n, useApi, useTitle, year } from './shared.jsx';
+import { useSearchParams } from 'react-router-dom';
+import { Chips, EmceeCard, Pager, Status, n, useApi, useTitle } from './shared.jsx';
 
 export default function Emcees() {
   useTitle('Emcees');
@@ -17,36 +17,31 @@ export default function Emcees() {
   const d = state.data;
 
   return (
-    <>
-      <h1 className="page-title">Emcees</h1>
-      <form className="filters" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
-        <label className="grow">
-          Name
-          <input name="q" type="search" defaultValue={q} key={q} placeholder="Type a name" />
-        </label>
-        <label>
-          Sort by
-          <select value={sort} onChange={(e) => set('sort', e.target.value === 'name' ? 'name' : '')}>
-            <option value="battles">Most battles</option>
-            <option value="name">Name</option>
-          </select>
-        </label>
-      </form>
+    <div className="stack narrow-top">
+      <header className="page-head">
+        <h1 className="page-title">Emcees</h1>
+        {d && <p className="count-line">{n(d.total)} {d.total === 1 ? 'emcee' : 'emcees'}</p>}
+      </header>
+      <div className="filterbar">
+        <div className="filter-row">
+          <Chips
+            label="Sort"
+            value={sort}
+            onChange={(v) => set('sort', v === 'name' ? 'name' : '')}
+            options={[{ value: 'battles', label: 'Most battles' }, { value: 'name', label: 'A to Z' }]}
+          />
+          <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
+            <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
+          </form>
+        </div>
+      </div>
       {!d ? <Status state={state} /> : (
         <>
-          <p className="count-line">{n(d.total)} {d.total === 1 ? 'emcee' : 'emcees'}</p>
           {d.items.length === 0 && <p className="status">No emcee goes by that name yet.</p>}
-          <ul className="elist">
-            {d.items.map((e) => (
-              <li key={e.slug}>
-                <Link to={`/emcees/${e.slug}`} className="elist-name">{e.name}</Link>
-                <span className="elist-meta">{n(e.battles)} {e.battles === 1 ? 'battle' : 'battles'}, last in {year(e.last_battle)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="grid emcees">{d.items.map((e) => <EmceeCard key={e.slug} emcee={e} />)}</div>
           <Pager page={d.page} total={d.total} pageSize={d.pageSize} onPage={(p) => set('page', String(p))} />
         </>
       )}
-    </>
+    </div>
   );
 }

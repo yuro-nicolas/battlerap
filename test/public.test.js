@@ -59,7 +59,9 @@ test('home shows counts, latest battles and top emcees', { skip }, async () => {
   assert.deepEqual(body.stats, { battles: 4, emcees: 7, leagues: 2 });
   assert.equal(body.latest[0].title, 'Motus - POSE & M STAR vs WAYAN & JUAN');
   assert.deepEqual(body.latest[0].sides[0].members.map((m) => m.name), ['M STAR', 'POSE']);
-  assert.deepEqual(body.topEmcees[0], { name: 'Lhipkram', slug: 'lhipkram', battles: 3 });
+  assert.deepEqual({ ...body.topEmcees[0], cover: undefined }, { name: 'Lhipkram', slug: 'lhipkram', battles: 3, cover: undefined });
+  assert.equal(body.topEmcees[0].cover.youtube_video_id, 'yt3');
+  assert.deepEqual(body.leagueRows.map((r) => [r.slug, r.items.length]), [['fliptop', 2], ['motus', 2]]);
 });
 
 test('battle list filters by league, year and name, and hides hidden battles', { skip }, async () => {

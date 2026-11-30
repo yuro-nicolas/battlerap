@@ -1,69 +1,60 @@
 import { Link } from 'react-router-dom';
-import { BattleRow, BigMatchup, Status, fmtDate, n, useApi, useTitle } from './shared.jsx';
-import { SearchBox } from './Layout.jsx';
+import { BattleCard, BigMatchup, EmceeCard, Rail, Status, Thumb, fmtDate, matchupText, n, useApi, useTitle } from './shared.jsx';
 
 export default function Home() {
   useTitle(null);
   const state = useApi('/home');
   const d = state.data;
   if (!d) return <Status state={state} />;
-  const [latest, ...rest] = d.latest;
+  const [featured, ...latest] = d.latest;
 
   return (
     <>
-      {latest && (
+      {featured && (
         <section className="hero">
-          <p className="hero-kicker">
-            Latest battle, {latest.league ? <Link to={`/leagues/${latest.league_slug}`}>{latest.league}</Link> : 'unknown league'}, {fmtDate(latest.battle_date)}
-          </p>
-          <BigMatchup battle={latest} as="h2" />
-          <Link to={`/battles/${latest.id}`} className="hero-watch">Watch the battle</Link>
+          <div className="hero-bg" aria-hidden="true">
+            <Thumb videoId={featured.youtube_video_id} src={featured.thumbnail_url} size="max" label="" />
+          </div>
+          <div className="hero-body">
+            <p className="hero-tag">
+              New from {featured.league ? <Link to={`/leagues/${featured.league_slug}`}>{featured.league}</Link> : 'the archive'}
+              <span className="hero-date">{fmtDate(featured.battle_date)}</span>
+            </p>
+            <BigMatchup battle={featured} as="h1" size="hero" linked={false} />
+            <div className="hero-actions">
+              <Link to={`/battles/${featured.id}`} className="btn primary" aria-label={`Watch ${matchupText(featured)}`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>
+                Watch
+              </Link>
+              {featured.sides[0]?.members[0] && (
+                <Link to={`/emcees/${featured.sides[0].members[0].slug}`} className="btn ghost">
+                  {featured.sides[0].members[0].name}'s battles
+                </Link>
+              )}
+            </div>
+          </div>
         </section>
       )}
 
-      <section className="home-search">
-        <SearchBox big />
+      <div className="stack">
+        <Rail title="Latest battles" to="/battles">
+          {latest.map((b) => <BattleCard key={b.id} battle={b} />)}
+        </Rail>
+
+        <Rail title="Top 10 emcees by battles" to="/emcees" linkLabel="All emcees">
+          {d.topEmcees.map((e, i) => <EmceeCard key={e.slug} emcee={e} rank={i + 1} />)}
+        </Rail>
+
+        {d.leagueRows.map((l) => (
+          <Rail key={l.slug} title={l.name} to={`/leagues/${l.slug}`} linkLabel={`All ${n(l.battles)}`}>
+            {l.items.map((b) => <BattleCard key={b.id} battle={b} showLeague={false} />)}
+          </Rail>
+        ))}
+
         <p className="tally">
-          {n(d.stats.battles)} battles and {n(d.stats.emcees)} emcees from {n(d.stats.leagues)} leagues on record.
+          {n(d.stats.battles)} battles and {n(d.stats.emcees)} emcees from {n(d.stats.leagues)} leagues, and counting.
         </p>
-      </section>
-
-      <div className="home-cols">
-        <section>
-          <h2 className="section-title">Recent battles</h2>
-          <ul className="blist">
-            {rest.map((b) => <BattleRow key={b.id} battle={b} />)}
-          </ul>
-          <Link to="/battles" className="more">All battles</Link>
-        </section>
-
-        <section>
-          <h2 className="section-title">Most battles</h2>
-          <ol className="ranked">
-            {d.topEmcees.map((e) => (
-              <li key={e.slug}>
-                <Link to={`/emcees/${e.slug}`}>{e.name}</Link>
-                <span className="ranked-n">{n(e.battles)}</span>
-              </li>
-            ))}
-          </ol>
-          <Link to="/emcees" className="more">All emcees</Link>
-        </section>
       </div>
-
-      <section>
-        <h2 className="section-title">Leagues</h2>
-        <ul className="league-strip">
-          {d.leagues.map((l) => (
-            <li key={l.slug}>
-              <Link to={`/leagues/${l.slug}`}>
-                <span className="league-strip-name">{l.name}</span>
-                <span className="league-strip-n">{n(l.battles)} battles</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
     </>
   );
 }
