@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, parseSidesText, sidesToText } from './api.js';
+import { api, parseSidesText, sidesToText } from '../api.js';
 
 const TABS = [
   ['parsed', 'To approve'],

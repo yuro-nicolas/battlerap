@@ -2,6 +2,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authRouter, requireAdmin } from './auth.js';
 import { adminRouter } from './admin.js';
+import { publicRouter } from './public.js';
 
 export function createApp() {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp() {
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.use('/api/public', publicRouter());
   app.use('/api/auth', authRouter());
   app.use('/api/admin', requireAdmin, adminRouter());
 

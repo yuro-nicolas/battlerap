@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from '../api.js';
 
 function describe(a) {
   const after = a.after_json || {};

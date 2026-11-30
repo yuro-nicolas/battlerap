@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from '../api.js';
 import Queue from './Queue.jsx';
 import Emcees from './Emcees.jsx';
 import Activity from './Activity.jsx';
+import './admin.css';
 
 const PAGES = { queue: 'Review queue', emcees: 'Emcees', activity: 'Activity' };
 
@@ -27,7 +28,7 @@ function Login({ onLogin }) {
   }
 
   return (
-    <main className="login">
+    <main className="admin login">
       <form onSubmit={submit} className="card">
         <h1>Battlerap Admin</h1>
         <label>
@@ -45,13 +46,23 @@ function Login({ onLogin }) {
   );
 }
 
-export default function App() {
+export default function AdminApp() {
   const [user, setUser] = useState(undefined); // undefined = checking, null = logged out
   const [page, setPage] = useState('queue');
 
   // Stable, so the pages' data loaders don't re-run on every render.
   const onAuthError = useCallback((err) => {
     if (err?.status === 401) setUser(null);
+  }, []);
+
+  useEffect(() => {
+    document.title = 'Battlerap Admin';
+    let robots = document.querySelector('meta[name=robots]');
+    if (!robots) {
+      robots = Object.assign(document.createElement('meta'), { name: 'robots' });
+      document.head.append(robots);
+    }
+    robots.content = 'noindex';
   }, []);
 
   useEffect(() => {
@@ -67,7 +78,7 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className="admin shell">
       <header className="top">
         <strong className="brand">Battlerap</strong>
         <nav>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api } from '../api.js';
 
 function EmceeRow({ emcee, picked, onPick, onSaved, onError }) {
   const [name, setName] = useState(emcee.display_name);

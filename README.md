@@ -95,8 +95,11 @@ Then run the API and the web app in two terminals:
 
 ```bash
 npm run api    # http://localhost:3001
-npm run web    # http://localhost:5173  ← open this one
+npm run web    # http://localhost:5173
 ```
+
+- Public site: **http://localhost:5173**
+- Admin panel: **http://localhost:5173/admin**
 
 - **Review queue.** *To approve* holds battles whose names were read. Fix a name in the box if needed, then press Approve or Enter. Tick rows and use **Approve as read** to approve many at once, or **Approve all** to approve everything matching the current filters (league, search, "no new names"). *Needs review* has titles the parser couldn't read: type the names (`A vs B`, `A & B vs C & D`) or mark it not a battle.
 - Approving creates the battle and any emcee profiles that don't exist yet. Names are matched loosely, so `SURHENYO` joins `Sur Henyo`.
@@ -104,6 +107,22 @@ npm run web    # http://localhost:5173  ← open this one
 - **Emcees.** Rename a profile (the old spelling stays as an alias), or tick two profiles to merge a duplicate. Two emcees who battled each other can't be merged.
 - **Activity** lists your last 100 changes.
 
+## Public site
+
+Only approved battles appear. Pages:
+
+| Page | Address |
+| --- | --- |
+| Home: latest battle, recent battles, most battles, leagues | `/` |
+| Battle archive, filter by league, year and name | `/battles` |
+| Battle: video, league, date, rematches | `/battles/:id` |
+| Emcees, by most battles or by name | `/emcees` |
+| Emcee: full history by year, leagues, frequent opponents | `/emcees/:slug` |
+| Leagues and league pages | `/leagues`, `/leagues/:slug` |
+| Search across emcees and battles | `/search?q=` |
+
+Design: tarpaulin print. Archivo (self-hosted) in extra-condensed black for names, magenta for side A, cyan for side B, yellow only for search and keyboard focus.
+
 ## Next
 
-The public pages: battle archive, emcee profiles, league pages and search.
+Deploy (Neon + Render + Vercel), then Phase 2: community submissions.
