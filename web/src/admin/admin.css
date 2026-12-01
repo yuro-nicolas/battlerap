@@ -137,3 +137,24 @@ body { margin: 0; }
 .admin .be-side.won button { background: var(--ok); border-color: var(--ok); color: #fff; }
 .admin .save-bar { display: flex; align-items: center; gap: 14px; }
 .admin button.danger { margin-left: auto; color: var(--err); border-color: #f3c4bf; }
+
+/* Leagues: add a league, channels */
+.admin .add-league { display: flex; gap: 8px; margin-left: auto; }
+.admin .add-league input { width: 200px; }
+.admin > .content fieldset + .league-form, .admin section > fieldset { margin-bottom: 18px; }
+.admin .channels tr.inactive td { opacity: 0.6; }
+.admin .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.admin .add-channel { display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 12px; align-items: end; }
+.admin .add-channel label { display: grid; gap: 6px; font-weight: 600; }
+.admin .add-channel label .hint { margin-left: 0; }
+.admin .add-channel input { width: 100%; font-weight: 400; }
+.admin .preview { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; background: #fbfbf9; display: grid; gap: 10px; }
+.admin .preview p { margin: 0; }
+.admin .preview ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 360px; overflow: auto; }
+.admin .preview li { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; padding: 5px 8px; border-radius: 4px; font-size: 13px; }
+.admin .pv-parsed { background: #effaf2; }
+.admin .pv-not_battle { color: var(--muted); }
+.admin .pv-needs_review { background: #fff7e6; }
+.admin .pv-read { font-weight: 600; }
+.admin .pv-actions { display: flex; align-items: center; gap: 12px; }
+.admin .warn-text { color: var(--warn); }

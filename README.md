@@ -107,6 +107,17 @@ npm run web    # http://localhost:5173
 - **Emcees.** Rename a profile (the old spelling stays as an alias), or tick two profiles to merge a duplicate. Two emcees who battled each other can't be merged.
 - **Activity** lists your last 100 changes.
 
+## Adding a league
+
+Everything happens in the admin panel under **Leagues**, no command line needed:
+
+1. Type the name in **New league name** and click **Add league**.
+2. Under **YouTube channels**, paste the channel link and click **Preview titles**. It shows how the latest 20 titles are read. Add a title pattern only if names come out wrong.
+3. Click **Add to …**, then **Collect now**. The first run pulls the channel's whole history; the videos land in the review queue.
+4. Fill in the description, banner and champions further down the same page.
+
+Active channels are also collected every 2 hours by the scheduled job. **Pause** stops collecting a channel without deleting anything.
+
 ## League pages
 
 Each league page shows a banner, a description and one swipeable row of champions per tournament. Edit them in the admin panel under **Leagues**.

@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { query } from '../src/db.js';
+import { getChannel, listUploads, getVideos } from '../src/youtube.js';
+import { parseTitle } from '../src/parser.js';
+import { collectSource } from '../src/collector.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague,
 } from './services.js';
 
 const PAGE = 50;
@@ -158,6 +161,91 @@ export function adminRouter() {
 
   r.post('/emcees/merge', async (req, res) => {
     res.json(await tx((c) => mergeEmcees(c, id(req.body?.keepId), id(req.body?.mergeId))));
+  });
+
+  r.post('/leagues', async (req, res) => {
+    res.json(await tx((c) => createLeague(c, req.body?.name)));
+  });
+
+  // YouTube channels a league is collected from.
+  r.get('/leagues/:id/sources', async (req, res) => {
+    const { rows } = await query(
+      `SELECT s.id, s.channel_id, s.channel_title, s.title_pattern, s.active, s.last_checked_at,
+              (SELECT count(*)::int FROM videos v WHERE v.source_id = s.id) AS videos
+       FROM sources s WHERE s.league_id = $1 ORDER BY s.id`,
+      [id(req.params.id)],
+    );
+    res.json(rows);
+  });
+
+  const validPattern = (pattern) => {
+    if (!pattern) return null;
+    try {
+      const re = new RegExp(pattern, 'i');
+      if (!/\(\?<a>/.test(pattern) || !/\(\?<b>/.test(pattern)) throw new Error();
+      return re && pattern;
+    } catch {
+      throw new HttpError(400, 'The title pattern needs to be a valid regex with (?<a>…) and (?<b>…) groups');
+    }
+  };
+
+  // Looks up a channel and shows how its latest 20 titles would be read. Saves nothing.
+  r.post('/sources/preview', async (req, res) => {
+    const pattern = validPattern(String(req.body?.title_pattern ?? '').trim() || null);
+    const channel = await getChannel(String(req.body?.channel ?? '')).catch((err) => {
+      throw new HttpError(400, err.message.startsWith('Can\'t read') ? err.message : `YouTube lookup failed: ${err.message}`);
+    });
+    if (!channel) throw new HttpError(404, 'YouTube found no channel at that link');
+    const first = await listUploads(channel.uploadsPlaylistId, { maxPages: 1 }).next();
+    const videos = await getVideos((first.value || []).slice(0, 20));
+    const titles = videos.map((v) => {
+      const r = parseTitle(v.title, pattern);
+      return {
+        title: v.title,
+        status: !r ? 'needs_review' : r.status,
+        sides: r?.sides ?? null,
+      };
+    });
+    const existing = await query('SELECT l.name FROM sources s JOIN leagues l ON l.id = s.league_id WHERE s.channel_id = $1', [channel.channelId]);
+    res.json({ ...channel, titles, already_used_by: existing.rows[0]?.name ?? null });
+  });
+
+  r.post('/sources', async (req, res) => {
+    const leagueId = id(req.body?.league_id);
+    const pattern = validPattern(String(req.body?.title_pattern ?? '').trim() || null);
+    const channel = await getChannel(String(req.body?.channel ?? ''));
+    if (!channel) throw new HttpError(404, 'YouTube found no channel at that link');
+    const { rows } = await query(
+      `INSERT INTO sources (league_id, channel_id, channel_title, uploads_playlist_id, title_pattern)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (channel_id) DO UPDATE SET league_id = EXCLUDED.league_id, title_pattern = EXCLUDED.title_pattern, active = true
+       RETURNING id`,
+      [leagueId, channel.channelId, channel.title, channel.uploadsPlaylistId, pattern],
+    );
+    res.json({ id: rows[0].id, channel_title: channel.title });
+  });
+
+  r.patch('/sources/:id', async (req, res) => {
+    const sid = id(req.params.id);
+    const sets = [];
+    const params = [sid];
+    if (typeof req.body?.active === 'boolean') { params.push(req.body.active); sets.push(`active = $${params.length}`); }
+    if ('title_pattern' in (req.body ?? {})) {
+      params.push(validPattern(String(req.body.title_pattern ?? '').trim() || null));
+      sets.push(`title_pattern = $${params.length}`);
+    }
+    if (!sets.length) throw new HttpError(400, 'Nothing to change');
+    const { rowCount } = await query(`UPDATE sources SET ${sets.join(', ')} WHERE id = $1`, params);
+    if (!rowCount) throw new HttpError(404, 'Channel not found');
+    res.json({ ok: true });
+  });
+
+  // Collects one channel right away. A first run on a big channel can take a minute or two.
+  r.post('/sources/:id/collect', async (req, res) => {
+    const { rows } = await query('SELECT * FROM sources WHERE id = $1', [id(req.params.id)]);
+    if (!rows.length) throw new HttpError(404, 'Channel not found');
+    req.setTimeout?.(10 * 60 * 1000);
+    res.json(await collectSource(rows[0]));
   });
 
   r.get('/leagues/:id', async (req, res) => {

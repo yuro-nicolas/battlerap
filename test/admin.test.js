@@ -237,3 +237,44 @@ test('tournament editor creates, edits and deletes brackets, and validates them'
   assert.equal((await api('DELETE', `/api/admin/tournaments/${again.body.id}`)).status, 200);
   assert.equal((await api('GET', `/api/admin/tournaments/${again.body.id}`)).status, 404);
 });
+
+test('admin adds a league and a YouTube channel, previews titles, and collects', { skip }, async () => {
+  const http = await import('node:http');
+  const titles = { kal1: 'Kalye - Alpha vs Bravo', kal2: 'Kalye Live Promo', kal3: 'Something else' };
+  const fake = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const ep = url.pathname.split('/').pop();
+    let body;
+    if (ep === 'channels') body = { items: [{ id: 'UCkalye000000000000000000', snippet: { title: 'Kalye Battles' }, contentDetails: { relatedPlaylists: { uploads: 'UUkalye' } } }] };
+    else if (ep === 'playlistItems') body = { items: Object.keys(titles).map((videoId) => ({ contentDetails: { videoId } })) };
+    else if (ep === 'videos') body = { items: url.searchParams.get('id').split(',').map((id) => ({ id, snippet: { title: titles[id], thumbnails: {} }, statistics: {} })) };
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  });
+  await new Promise((r) => fake.listen(0, r));
+  process.env.YOUTUBE_API_BASE = `http://127.0.0.1:${fake.address().port}`;
+  process.env.YOUTUBE_API_KEY = 'test';
+  try {
+    const league = await api('POST', '/api/admin/leagues', { name: 'Kalye Battle League' });
+    assert.equal(league.status, 200);
+    assert.equal(league.body.slug, 'kalye-battle-league');
+    assert.equal((await api('POST', '/api/admin/leagues', { name: 'kalye battle league' })).status, 409);
+
+    const preview = await api('POST', '/api/admin/sources/preview', { channel: 'https://www.youtube.com/@kalye' });
+    assert.equal(preview.body.title, 'Kalye Battles');
+    assert.deepEqual(preview.body.titles.map((t) => t.status), ['parsed', 'not_battle', 'needs_review']);
+    assert.equal((await api('POST', '/api/admin/sources/preview', { channel: '@kalye', title_pattern: '(bad' })).status, 400);
+
+    const saved = await api('POST', '/api/admin/sources', { league_id: league.body.id, channel: '@kalye' });
+    assert.equal(saved.status, 200);
+    const sources = (await api('GET', `/api/admin/leagues/${league.body.id}/sources`)).body;
+    assert.equal(sources.length, 1);
+
+    const collected = await api('POST', `/api/admin/sources/${saved.body.id}/collect`);
+    assert.equal(collected.body.newVideos, 3);
+    assert.equal(collected.body.parsed, 1);
+    assert.equal((await api('PATCH', `/api/admin/sources/${saved.body.id}`, { active: false })).status, 200);
+    assert.equal((await api('GET', `/api/admin/leagues/${league.body.id}/sources`)).body[0].active, false);
+  } finally {
+    fake.close();
+  }
+});

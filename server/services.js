@@ -484,3 +484,18 @@ export async function deleteTournament(client, tournamentId) {
   if (!rows.length) throw new HttpError(404, 'Tournament not found');
   await audit(client, 'delete_tournament', 'tournament', tournamentId, rows[0], null);
 }
+
+/** Creates a league from its name. Returns { id, slug }. */
+export async function createLeague(client, rawName) {
+  const name = String(rawName ?? '').trim();
+  if (!name) throw new HttpError(400, 'Type the league name');
+  if (name.length > 80) throw new HttpError(400, 'That name is too long');
+  const dupe = await client.query('SELECT 1 FROM leagues WHERE lower(name) = lower($1)', [name]);
+  if (dupe.rows.length) throw new HttpError(409, `${name} is already a league`);
+  const base = slugify(name).replace(/^emcee$/, 'league');
+  let slug = base;
+  for (let i = 2; (await client.query('SELECT 1 FROM leagues WHERE slug = $1', [slug])).rows.length; i++) slug = `${base}-${i}`;
+  const { rows } = await client.query('INSERT INTO leagues (name, slug) VALUES ($1, $2) RETURNING id, slug', [name, slug]);
+  await audit(client, 'create_league', 'league', rows[0].id, null, { name });
+  return rows[0];
+}

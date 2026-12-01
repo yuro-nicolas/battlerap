@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Channels from './Channels.jsx';
 
 const blankChampion = { series: '', event: '', year: '', champion_name: '' };
 
@@ -9,6 +10,7 @@ export default function Leagues({ onAuthError }) {
   const [form, setForm] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [newName, setNewName] = useState('');
 
   const flash = (text, kind = 'ok') => {
     setNotice({ text, kind });
@@ -16,12 +18,24 @@ export default function Leagues({ onAuthError }) {
   };
   const onError = useCallback((err) => { onAuthError(err); flash(err.message, 'error'); }, [onAuthError]);
 
-  useEffect(() => {
-    api('/admin/leagues').then((list) => {
-      setLeagues(list);
-      if (list.length) setLeagueId(String((list.find((l) => l.slug === 'fliptop') || list[0]).id));
-    }).catch(onError);
-  }, [onError]);
+  const loadLeagues = useCallback((selectId) => api('/admin/leagues').then((list) => {
+    setLeagues(list);
+    if (selectId) setLeagueId(String(selectId));
+    else if (list.length) setLeagueId((cur) => cur || String((list.find((l) => l.slug === 'fliptop') || list[0]).id));
+  }).catch(onError), [onError]);
+  useEffect(() => { loadLeagues(); }, [loadLeagues]);
+
+  async function addLeague(e) {
+    e.preventDefault();
+    try {
+      const res = await api('/admin/leagues', { method: 'POST', body: { name: newName } });
+      flash(`Added ${newName.trim()}. Now add its YouTube channel.`);
+      setNewName('');
+      loadLeagues(res.id);
+    } catch (err) {
+      onError(err);
+    }
+  }
 
   useEffect(() => {
     if (!leagueId) return;
@@ -70,8 +84,13 @@ export default function Leagues({ onAuthError }) {
           {leagues.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
         {form && <a className="hint" href={`/leagues/${form.slug}`} target="_blank" rel="noreferrer">View the public page</a>}
+        <form className="add-league" onSubmit={addLeague}>
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="New league name" aria-label="New league name" />
+          <button disabled={!newName.trim()}>Add league</button>
+        </form>
       </div>
       {notice && <div className={`notice ${notice.kind}`}>{notice.text}</div>}
+      {leagueId && form && <Channels leagueId={Number(leagueId)} leagueName={form.name} onError={onError} flash={flash} />}
       {!form ? <p className="empty">Loading…</p> : (
         <form className="league-form" onSubmit={save}>
           <fieldset>

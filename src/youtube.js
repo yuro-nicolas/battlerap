@@ -2,12 +2,12 @@
 // Quota: every call here costs 1 unit. search.list is deliberately not used.
 import 'dotenv/config';
 
-const BASE = process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3';
+const base = () => process.env.YOUTUBE_API_BASE || 'https://www.googleapis.com/youtube/v3';
 
 async function call(endpoint, params) {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) throw new Error('YOUTUBE_API_KEY is not set.');
-  const url = new URL(`${BASE}/${endpoint}`);
+  const url = new URL(`${base()}/${endpoint}`);
   for (const [k, v] of Object.entries({ ...params, key })) url.searchParams.set(k, v);
   const res = await fetch(url);
   if (!res.ok) {
