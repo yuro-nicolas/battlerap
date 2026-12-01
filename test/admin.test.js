@@ -278,3 +278,26 @@ test('admin adds a league and a YouTube channel, previews titles, and collects',
     fake.close();
   }
 });
+
+test('no login needed on this computer while no admin password is set, never in production', { skip }, async () => {
+  const saved = process.env.ADMIN_PASSWORD_HASH;
+  const savedCookie = cookie;
+  cookie = '';
+  try {
+    delete process.env.ADMIN_PASSWORD_HASH;
+    const me = await api('GET', '/api/auth/me');
+    assert.equal(me.status, 200);
+    assert.equal(me.body.local, true);
+    assert.equal((await api('GET', '/api/admin/videos/counts')).status, 200);
+
+    process.env.NODE_ENV = 'production';
+    assert.equal((await api('GET', '/api/admin/videos/counts')).status, 401);
+  } finally {
+    delete process.env.NODE_ENV;
+    process.env.ADMIN_PASSWORD_HASH = saved;
+    cookie = savedCookie;
+  }
+  cookie = '';
+  assert.equal((await api('GET', '/api/admin/videos/counts')).status, 401); // password set again: login needed
+  cookie = savedCookie;
+});

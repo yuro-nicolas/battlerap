@@ -88,8 +88,9 @@ One-time setup:
 npm install
 npm --prefix web install
 npm run migrate
-npm run set-admin-password   # asks for a password, writes the login to .env
 ```
+
+**Login.** While no admin password is set, the admin opens without a login, but only on your own computer (localhost) and never in production. Before putting the site online, run `npm run set-admin-password`; from then on the login is required everywhere.
 
 Then run the API and the web app in two terminals:
 

@@ -15,7 +15,23 @@ function config() {
   return { username: ADMIN_USERNAME, hash: ADMIN_PASSWORD_HASH, secret: JWT_SECRET };
 }
 
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/**
+ * No login needed when all three hold: no admin password is set, the server isn't in production,
+ * and the request comes from this same computer. Online (production) the login is always required.
+ */
+export function localNoLogin(req) {
+  return !process.env.ADMIN_PASSWORD_HASH
+    && process.env.NODE_ENV !== 'production'
+    && LOOPBACK.has(req.ip ?? req.socket?.remoteAddress);
+}
+
 export function requireAdmin(req, res, next) {
+  if (localNoLogin(req)) {
+    req.admin = { sub: 'this computer', local: true };
+    return next();
+  }
   try {
     const token = req.cookies?.[COOKIE];
     if (!token) return res.status(401).json({ error: 'Not logged in' });
@@ -59,7 +75,7 @@ export function authRouter() {
     res.json({ ok: true });
   });
 
-  router.get('/me', requireAdmin, (req, res) => res.json({ username: req.admin.sub }));
+  router.get('/me', requireAdmin, (req, res) => res.json({ username: req.admin.sub, local: !!req.admin.local }));
 
   return router;
 }

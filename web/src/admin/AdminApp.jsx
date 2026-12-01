@@ -50,6 +50,7 @@ function Login({ onLogin }) {
 
 export default function AdminApp() {
   const [user, setUser] = useState(undefined); // undefined = checking, null = logged out
+  const [local, setLocal] = useState(false);
   const [page, setPage] = useState('queue');
 
   // Stable, so the pages' data loaders don't re-run on every render.
@@ -68,7 +69,7 @@ export default function AdminApp() {
   }, []);
 
   useEffect(() => {
-    api('/auth/me').then((me) => setUser(me.username)).catch(() => setUser(null));
+    api('/auth/me').then((me) => { setUser(me.username); setLocal(!!me.local); }).catch(() => setUser(null));
   }, []);
 
   if (user === undefined) return null;
@@ -88,7 +89,9 @@ export default function AdminApp() {
             <button key={key} className={page === key ? 'tab active' : 'tab'} onClick={() => setPage(key)}>{label}</button>
           ))}
         </nav>
-        <span className="who">{user} · <button className="link" onClick={logout}>Log out</button></span>
+        {local
+          ? <span className="who" title="No admin password is set, so the admin opens without a login on this computer. Online, a login is always required.">No login on this computer</span>
+          : <span className="who">{user} · <button className="link" onClick={logout}>Log out</button></span>}
       </header>
       <main className="content">
         {page === 'queue' && <Queue onAuthError={onAuthError} />}
