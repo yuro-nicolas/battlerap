@@ -27,13 +27,34 @@ const LIST = [
   ['Laoag', 'Ilocos Norte', 18.198, 120.594], ['Vigan', 'Ilocos Sur', 17.575, 120.387],
   ['Tuguegarao', 'Cagayan', 17.613, 121.727], ['Santiago', 'Isabela', 16.688, 121.549],
   ['Calapan', 'Oriental Mindoro', 13.411, 121.18],
+  // Luzon towns
+  ['Mabalacat', 'Pampanga', 15.223, 120.574], ['Apalit', 'Pampanga', 14.949, 120.758],
+  ['Guagua', 'Pampanga', 14.966, 120.633], ['Lubao', 'Pampanga', 14.94, 120.6],
+  ['Porac', 'Pampanga', 15.072, 120.542], ['Floridablanca', 'Pampanga', 14.974, 120.528],
+  ['Capas', 'Tarlac', 15.329, 120.59], ['Concepcion', 'Tarlac', 15.324, 120.655],
+  ['San Jose del Monte', 'Bulacan', 14.814, 121.045], ['Marilao', 'Bulacan', 14.758, 120.948],
+  ['Bocaue', 'Bulacan', 14.798, 120.926], ['Baliwag', 'Bulacan', 14.955, 120.897],
+  ['Balanga', 'Bataan', 14.676, 120.536], ['Mariveles', 'Bataan', 14.433, 120.486],
+  ['Cavite City', 'Cavite', 14.483, 120.897], ['General Trias', 'Cavite', 14.386, 120.881],
+  ['Biñan', 'Laguna', 14.333, 121.08], ['San Pedro', 'Laguna', 14.358, 121.058],
+  ['Cabuyao', 'Laguna', 14.272, 121.125], ['Los Baños', 'Laguna', 14.17, 121.243],
+  ['Taytay', 'Rizal', 14.557, 121.132], ['San Mateo', 'Rizal', 14.698, 121.122],
+  ['Rodriguez', 'Rizal', 14.73, 121.145], ['Urdaneta', 'Pangasinan', 15.976, 120.571],
+  ['San Carlos', 'Pangasinan', 15.928, 120.348], ['Alaminos', 'Pangasinan', 16.155, 119.98],
+  ['San Jose', 'Nueva Ecija', 15.79, 120.99], ['Gapan', 'Nueva Ecija', 15.307, 120.947],
+  ['Iriga', 'Camarines Sur', 13.42, 123.41], ['Sorsogon City', 'Sorsogon', 12.974, 124.006],
+  ['Masbate City', 'Masbate', 12.37, 123.62], ['Ilagan', 'Isabela', 17.148, 121.889],
+  ['Cauayan', 'Isabela', 16.93, 121.77], ['San Fernando', 'La Union', 16.616, 120.317],
   // Visayas
   ['Cebu City', 'Cebu', 10.316, 123.885], ['Mandaue', 'Cebu', 10.323, 123.922],
   ['Lapu-Lapu', 'Cebu', 10.31, 123.949], ['Iloilo City', 'Iloilo', 10.72, 122.562],
   ['Bacolod', 'Negros Occidental', 10.676, 122.951], ['Dumaguete', 'Negros Oriental', 9.307, 123.308],
   ['Tacloban', 'Leyte', 11.244, 125.004], ['Ormoc', 'Leyte', 11.006, 124.607],
   ['Tagbilaran', 'Bohol', 9.648, 123.854], ['Roxas City', 'Capiz', 11.585, 122.751],
-  ['Kalibo', 'Aklan', 11.708, 122.364],
+  ['Kalibo', 'Aklan', 11.708, 122.364], ['Talisay', 'Cebu', 10.244, 123.849],
+  ['Toledo', 'Cebu', 10.378, 123.638], ['Danao', 'Cebu', 10.52, 124.03],
+  ['Silay', 'Negros Occidental', 10.8, 122.97], ['Kabankalan', 'Negros Occidental', 9.99, 122.81],
+  ['Catbalogan', 'Samar', 11.775, 124.886], ['Calbayog', 'Samar', 12.067, 124.6],
   // Mindanao
   ['Davao City', 'Davao del Sur', 7.19, 125.455], ['Cagayan de Oro', 'Misamis Oriental', 8.454, 124.632],
   ['General Santos', 'South Cotabato', 6.116, 125.172], ['Zamboanga City', 'Zamboanga del Sur', 6.921, 122.079],
@@ -44,20 +65,32 @@ const LIST = [
   ['Dipolog', 'Zamboanga del Norte', 8.588, 123.341], ['Pagadian', 'Zamboanga del Sur', 7.826, 123.437],
   ['Ozamiz', 'Misamis Occidental', 8.148, 123.842], ['Kidapawan', 'Cotabato', 7.008, 125.089],
   ['Digos', 'Davao del Sur', 6.75, 125.357], ['Marawi', 'Lanao del Sur', 7.999, 124.293],
+  ['Panabo', 'Davao del Norte', 7.308, 125.684], ['Mati', 'Davao Oriental', 6.955, 126.217],
+  ['Gingoog', 'Misamis Oriental', 8.823, 125.1], ['Bislig', 'Surigao del Sur', 8.21, 126.32],
+  ['Polomolok', 'South Cotabato', 6.22, 125.06], ['Tacurong', 'Sultan Kudarat', 6.69, 124.676],
 ];
 
 export const PLACES = LIST.map(([name, province, lat, lng]) => ({ name, province, lat, lng }));
 
 const key = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\bcity\b|[^a-z]/g, '');
-const byKey = new Map(PLACES.map((p) => [key(p.name), p]));
+// When two towns share a name, the plain name means the first one listed; add the province for the other.
+const byKey = new Map();
+for (const p of PLACES) if (!byKey.has(key(p.name))) byKey.set(key(p.name), p);
 byKey.set(key('Metro Manila'), PLACES[0]);
 byKey.set(key('NCR'), PLACES[0]);
 byKey.set(key('Davao'), byKey.get(key('Davao City')));
 byKey.set(key('Cebu'), byKey.get(key('Cebu City')));
 
-/** Coordinates for a city name ("Quezon City", "QC" is not guessed), or null when unknown. */
+/**
+ * Coordinates for a town ("Mabalacat", "Mabalacat, Pampanga", "Quezon City"), or null when unknown.
+ * A province after a comma picks between towns with the same name (San Fernando, La Union).
+ */
 export function findPlace(city) {
   if (!city) return null;
-  const first = String(city).split(',')[0]; // "Makati, Metro Manila" → "Makati"
+  const [first, province] = String(city).split(',').map((x) => x.trim());
+  if (province) {
+    const hit = PLACES.find((p) => key(p.name) === key(first) && key(p.province) === key(province));
+    if (hit) return hit;
+  }
   return byKey.get(key(first)) || byKey.get(key(city)) || null;
 }

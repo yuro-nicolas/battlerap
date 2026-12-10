@@ -196,6 +196,12 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Leagues map
+
+The Leagues page opens with an interactive map of the Philippines: each league sits on its hometown. Drag, pinch, double-click or use + and − to zoom, or jump to Luzon, Central Luzon & Manila, Visayas or Mindanao. Tap a pin (or a league in the list beside it) to see the leagues based there.
+
+Set a league's hometown in the admin, Leagues tab, under **Hometown**: pick a suggestion like "Mabalacat, Pampanga", or type any town and fill in **Exact map spot** (latitude, longitude, province) for towns that aren't suggested. The outline is drawn from Natural Earth (public domain) by `scripts/make-ph-map.mjs`, so it needs no map service.
+
 ## Events and the map
 
 - **Admin, Events tab**: add a show with its date, time, league, venue, city, the league's post and poster links, notes, and the card (one matchup per line, "A vs B", & for teams). Visitors can also send events from /submit; they arrive in the Inbox.

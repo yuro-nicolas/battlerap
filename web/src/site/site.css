@@ -977,3 +977,65 @@ button.pill:hover { border-color: var(--text); }
 }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 500px) { .field-row { grid-template-columns: 1fr; } }
+
+/* Leagues map */
+.lmap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+.lmap-stage { position: relative; border-radius: var(--radius); background: #070707; border: 1px solid var(--line); overflow: hidden; }
+.lmap-svg { display: block; width: 100%; height: min(78vh, 760px); cursor: grab; touch-action: pan-y; user-select: none; }
+.lmap-svg.zoomed { touch-action: none; }
+.lmap-svg:active { cursor: grabbing; }
+.lmap-land { fill: #1b1b1b; stroke: #3d3d3d; stroke-linejoin: round; }
+.pin { cursor: pointer; outline: none; }
+.pin-dot { fill: var(--magenta); stroke: #000; transition: fill 0.15s; }
+.pin-pulse { fill: var(--magenta); opacity: 0; transition: opacity 0.2s; }
+.pin.on .pin-pulse, .pin.picked .pin-pulse { opacity: 0.22; }
+.pin.picked .pin-dot { fill: var(--yellow); }
+.pin.picked .pin-pulse { fill: var(--yellow); }
+.pin:focus-visible .pin-dot { stroke: var(--yellow); }
+.pin-count { fill: #000; font-weight: 800; text-anchor: middle; pointer-events: none; }
+.pin-label {
+  fill: #fff; font-family: var(--tight); font-stretch: 75%; font-weight: 800; text-transform: uppercase;
+  paint-order: stroke; stroke: #000; stroke-linejoin: round; pointer-events: none;
+}
+.lmap-views { position: absolute; z-index: 2; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.lmap-views button {
+  pointer-events: auto; padding: 6px 12px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700;
+  background: rgba(0, 0, 0, 0.72); color: var(--muted); border: 1px solid var(--line);
+}
+.lmap-views button:hover { color: var(--text); }
+.lmap-views button.on { background: var(--text); color: #000; border-color: var(--text); }
+.lmap-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.lmap-zoom button { width: 38px; height: 38px; background: rgba(0, 0, 0, 0.8); color: var(--text); font-size: 1.25rem; font-weight: 700; }
+.lmap-zoom button + button { border-top: 1px solid var(--line); }
+.lmap-zoom button:disabled { color: #555; cursor: default; }
+.lmap-tip { position: absolute; left: 12px; bottom: 12px; color: var(--muted); font-size: 0.8125rem; pointer-events: none; }
+
+.lmap-panel { background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; max-height: min(78vh, 760px); overflow-y: auto; }
+.lmap-group + .lmap-group { margin-top: 18px; }
+.lmap-group h2 { color: var(--muted); font-size: 0.875rem; font-weight: 700; margin-bottom: 6px; }
+.lmap-group ul, .lmap-leagues { list-style: none; margin: 0; padding: 0; }
+.lmap-group button { display: flex; flex-direction: column; gap: 1px; width: calc(100% + 20px); margin: 0 -10px; padding: 8px 10px; border-radius: 6px; text-align: left; }
+.lmap-group button strong { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.25rem; line-height: 1.1; }
+.lmap-group button span { color: var(--muted); font-size: 0.8125rem; }
+.lmap-group button.on, .lmap-group button:hover { background: rgba(255, 46, 147, 0.12); }
+.lmap-group button.on strong { color: var(--magenta); }
+.lmap-back { color: var(--muted); font-weight: 700; font-size: 0.875rem; }
+.lmap-back::before { content: '‹ '; }
+.lmap-back:hover { color: var(--text); }
+.lmap-town { font-family: var(--tight); font-stretch: 62%; font-weight: 900; text-transform: uppercase; font-size: 2.75rem; line-height: 0.95; margin-top: 12px; color: var(--yellow); }
+.lmap-province { color: var(--muted); margin-top: 4px; }
+.lmap-leagues { margin-top: 16px; display: grid; gap: 10px; }
+.lmap-league { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; padding: 8px; margin: 0 -8px; border-radius: 8px; }
+.lmap-league:hover { background: rgba(255, 255, 255, 0.06); }
+.lmap-league strong { display: block; font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.375rem; line-height: 1.05; }
+.lmap-league span span { color: var(--muted); font-size: 0.8125rem; }
+.lmap-thumb { display: block; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #111; }
+.lmap-thumb .thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+.league-tile-town { color: var(--muted); font-size: 0.8125rem; }
+
+@media (max-width: 860px) {
+  .lmap { grid-template-columns: 1fr; }
+  .lmap-svg { height: 68vh; }
+  .lmap-panel { max-height: none; }
+  .lmap-views button { padding: 5px 10px; font-size: 0.75rem; }
+}

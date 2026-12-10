@@ -385,10 +385,20 @@ export async function saveLeaguePage(client, leagueId, input) {
     throw new HttpError(400, 'A tournament can only have one champion per year. Add an edition name to tell two apart');
   }
 
-  // Home city for the map; coordinates come from the city list.
+  // Home town for the map. Coordinates come from the town list, or are typed in for towns not on it.
   const city = text(input.city, 120);
-  const place = findPlace(city);
-  if (city && !place) throw new HttpError(400, `"${city}" isn't in the city list. Pick one from the suggestions`);
+  const typed = input.lat !== '' && input.lat != null && input.lng !== '' && input.lng != null;
+  let place = null;
+  if (typed) {
+    const lat = Number(input.lat), lng = Number(input.lng);
+    if (!(lat >= 4 && lat <= 22 && lng >= 114 && lng <= 128)) throw new HttpError(400, 'Those coordinates are outside the Philippines');
+    if (!city) throw new HttpError(400, 'Add the town’s name too');
+    const known = findPlace(city);
+    place = { name: city.split(',')[0].trim(), province: text(input.region, 80) ?? known?.province ?? null, lat, lng };
+  } else if (city) {
+    place = findPlace(city);
+    if (!place) throw new HttpError(400, `"${city}" isn't in the town list yet. Open "Exact map spot" and add its coordinates`);
+  }
   await client.query(
     `UPDATE leagues SET description = $2, banner_url = $3, tournament_name = $4, founded_year = $5,
             city = $6, region = $7, lat = $8, lng = $9 WHERE id = $1`,

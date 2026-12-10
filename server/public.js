@@ -309,7 +309,9 @@ export function publicRouter() {
 
   r.get('/leagues', async (req, res) => {
     const { rows } = await query(
-      `SELECT l.name, l.slug, l.region, l.city,
+      `SELECT l.name, l.slug, l.region, l.city, l.lat, l.lng, l.founded_year,
+              (SELECT v.youtube_video_id FROM battles cb JOIN videos v ON v.id = cb.video_id
+               WHERE cb.league_id = l.id AND cb.status = 'published' ORDER BY cb.battle_date DESC NULLS LAST LIMIT 1) AS cover_video,
               count(DISTINCT b.id)::int AS battles,
               count(DISTINCT bp.emcee_id)::int AS emcees,
               min(b.battle_date) AS first, max(b.battle_date) AS last

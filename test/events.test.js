@@ -104,8 +104,19 @@ test('upcoming and past events, the home rail, and the map', { skip }, async () 
   const save = await req('PUT', '/api/admin/leagues/1', { description: '', champions: [], city: 'Quezon City' });
   assert.equal(save.status, 200, JSON.stringify(save.body));
   assert.equal((await req('PUT', '/api/admin/leagues/1', { champions: [], city: 'Atlantis' })).status, 400);
+  // A town that isn't on the list works once its coordinates are typed in.
+  const typed = await req('PUT', '/api/admin/leagues/2', { champions: [], city: 'Tanauan', region: 'Batangas', lat: '14.086', lng: '121.150' });
+  assert.equal(typed.status, 200, JSON.stringify(typed.body));
+  assert.equal((await req('PUT', '/api/admin/leagues/2', { champions: [], city: 'Tanauan', lat: '51.5', lng: '-0.12' })).status, 400);
+  const leagues = (await req('GET', '/api/public/leagues')).body;
+  assert.deepEqual(leagues.map((l) => [l.slug, l.city, l.region]).sort(), [['fliptop', 'Quezon City', 'Metro Manila'], ['motus', 'Tanauan', 'Batangas']]);
+  // Picking "Town, Province" from the suggestions.
+  assert.equal((await req('PUT', '/api/admin/leagues/2', { champions: [], city: 'Mabalacat, Pampanga' })).status, 200);
+  assert.equal((await req('GET', '/api/public/leagues')).body.find((l) => l.slug === 'motus').city, 'Mabalacat');
   const map = (await req('GET', '/api/public/map')).body;
-  const qc = map.find((p) => p.name === 'Quezon City');
+  await req('PUT', '/api/admin/leagues/2', { champions: [], city: '' });
+  const map2 = (await req('GET', '/api/public/map')).body;
+  const qc = map2.find((p) => p.name === 'Quezon City');
   assert.deepEqual(qc.leagues.map((l) => l.slug), ['fliptop']);
   const davao = map.find((p) => p.upcoming.length);
   assert.equal(davao.upcoming[0].name, 'Motus Night');

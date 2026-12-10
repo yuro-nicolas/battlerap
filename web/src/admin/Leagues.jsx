@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Channels from './Channels.jsx';
 
@@ -12,6 +12,12 @@ export default function Leagues({ onAuthError }) {
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState('');
   const [places, setPlaces] = useState([]);
+  const loadedCity = useRef(null);
+  const loadedSpot = useRef('');
+  const placeFor = (city) => {
+    const [name, province] = String(city).split(',').map((x) => x.trim().toLowerCase());
+    return places.find((p) => p.name.toLowerCase() === name && (!province || p.province.toLowerCase() === province));
+  };
   useEffect(() => { api('/admin/places').then(setPlaces).catch(() => {}); }, []);
 
   const flash = (text, kind = 'ok') => {
@@ -42,7 +48,7 @@ export default function Leagues({ onAuthError }) {
   useEffect(() => {
     if (!leagueId) return;
     setForm(null);
-    api(`/admin/leagues/${leagueId}`).then((l) => setForm({
+    api(`/admin/leagues/${leagueId}`).then((l) => { loadedCity.current = l.city; loadedSpot.current = l.lat ?? ''; return l; }).then((l) => setForm({
       ...l,
       champions: l.champions.map((c) => ({ ...blankChampion, ...c, event: c.event ?? '' })),
     })).catch(onError);
@@ -70,7 +76,14 @@ export default function Leagues({ onAuthError }) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api(`/admin/leagues/${leagueId}`, { method: 'PUT', body: form });
+      // A new town from the list should move the pin, unless coordinates were typed for it.
+      const body = { ...form };
+      if (form.city !== loadedCity.current && String(form.lat ?? '') === String(loadedSpot.current)) { body.lat = ''; body.lng = ''; body.region = ''; }
+      await api(`/admin/leagues/${leagueId}`, { method: 'PUT', body });
+      const fresh = await api(`/admin/leagues/${leagueId}`);
+      setForm((f) => ({ ...f, city: fresh.city, region: fresh.region, lat: fresh.lat, lng: fresh.lng }));
+      loadedCity.current = fresh.city;
+      loadedSpot.current = fresh.lat ?? '';
       flash(`Saved ${form.name}'s page`);
     } catch (err) {
       onError(err);
@@ -108,10 +121,19 @@ export default function Leagues({ onAuthError }) {
                 <input inputMode="numeric" value={form.founded_year ?? ''} onChange={(e) => set('founded_year', e.target.value)} placeholder="2010" />
               </label>
             </div>
-            <label>Home city <span className="hint">Puts the league on the map. Pick from the list.</span>
-              <input value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} list="ph-places" placeholder="Quezon City" />
+            <label>Hometown <span className="hint">Puts the league on the Leagues map. Pick a suggestion, or type any town and add its coordinates below.</span>
+              <input value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} list="ph-places" placeholder="Mabalacat, Pampanga" />
             </label>
-            <datalist id="ph-places">{places.map((p) => <option key={`${p.name}-${p.province}`} value={p.name}>{p.province}</option>)}</datalist>
+            <datalist id="ph-places">{places.map((p) => <option key={`${p.name}-${p.province}`} value={`${p.name}, ${p.province}`} />)}</datalist>
+            <details className="coords" open={form.city && !placeFor(form.city) ? true : undefined}>
+              <summary>Exact map spot {form.lat != null && form.lat !== '' ? `(${Number(form.lat).toFixed(3)}, ${Number(form.lng).toFixed(3)}${form.region ? `, ${form.region}` : ''})` : '(from the town list)'}</summary>
+              <div className="ev-row3">
+                <label>Latitude <input inputMode="decimal" value={form.lat ?? ''} onChange={(e) => set('lat', e.target.value)} placeholder="15.223" /></label>
+                <label>Longitude <input inputMode="decimal" value={form.lng ?? ''} onChange={(e) => set('lng', e.target.value)} placeholder="120.574" /></label>
+                <label>Province <input value={form.region ?? ''} onChange={(e) => set('region', e.target.value)} placeholder="Pampanga" /></label>
+              </div>
+              <p className="hint">Needed only for towns that aren’t suggested. In Google Maps, right-click the town and click the numbers to copy them.</p>
+            </details>
           </fieldset>
 
           <fieldset>

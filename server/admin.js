@@ -253,7 +253,7 @@ export function adminRouter() {
   r.get('/leagues/:id', async (req, res) => {
     const leagueId = id(req.params.id);
     const { rows } = await query(
-      'SELECT id, name, slug, description, banner_url, founded_year, city FROM leagues WHERE id = $1',
+      'SELECT id, name, slug, description, banner_url, founded_year, city, region, lat, lng FROM leagues WHERE id = $1',
       [leagueId],
     );
     if (!rows.length) throw new HttpError(404, 'League not found');
