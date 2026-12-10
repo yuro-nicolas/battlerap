@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { query } from '../src/db.js';
 import { HttpError } from './services.js';
 import { publicSubmissionsRouter } from './submissions.js';
+import { eventsRouter, upcomingEvents } from './events.js';
 import { normalizeAlias } from '../src/parser.js';
 
 const PAGE = 30;
@@ -97,9 +98,10 @@ const roundLabel = (round) => (round === 1 ? 'Final' : round === 2 ? 'Semifinals
 export function publicRouter() {
   const r = Router();
   r.use(publicSubmissionsRouter());
+  r.use(eventsRouter());
 
   r.get('/home', async (req, res) => {
-    const [stats, latest, top, leagues, rows, trending] = await Promise.all([
+    const [stats, latest, top, leagues, rows, trending, events] = await Promise.all([
       query(`SELECT
                (SELECT count(*)::int FROM battles WHERE status = 'published') AS battles,
                (SELECT count(DISTINCT bp.emcee_id)::int FROM battle_participants bp
@@ -122,12 +124,13 @@ export function publicRouter() {
                ${BATTLE_FROM} WHERE b.status = 'published' AND b.league_id IS NOT NULL
              ) x WHERE rn <= 16 ORDER BY league_slug, rn`),
       query(TRENDING),
+      upcomingEvents(),
     ]);
     const byLeague = leagues.rows.map((l) => ({
       ...l,
       items: rows.rows.filter((b) => b.league_slug === l.slug).map(({ rn, ...b }) => b),
     }));
-    res.json({ stats: stats.rows[0], latest: latest.rows, trending: trending.rows, topEmcees: top.rows, leagues: leagues.rows, leagueRows: byLeague });
+    res.json({ stats: stats.rows[0], latest: latest.rows, trending: trending.rows, events, topEmcees: top.rows, leagues: leagues.rows, leagueRows: byLeague });
   });
 
   r.get('/battles', async (req, res) => {
@@ -320,7 +323,7 @@ export function publicRouter() {
 
   r.get('/leagues/:slug', async (req, res) => {
     const { rows } = await query(
-      `SELECT l.id, l.name, l.slug, l.region, l.city, l.description, l.banner_url, l.tournament_name, l.founded_year,
+      `SELECT l.id, l.name, l.slug, l.region, l.city, l.lat, l.lng, l.description, l.banner_url, l.tournament_name, l.founded_year,
               count(DISTINCT b.id)::int AS battles,
               count(DISTINCT bp.emcee_id)::int AS emcees,
               min(b.battle_date) AS first, max(b.battle_date) AS last

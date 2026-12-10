@@ -11,6 +11,8 @@ export default function Leagues({ onAuthError }) {
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState('');
+  const [places, setPlaces] = useState([]);
+  useEffect(() => { api('/admin/places').then(setPlaces).catch(() => {}); }, []);
 
   const flash = (text, kind = 'ok') => {
     setNotice({ text, kind });
@@ -106,6 +108,10 @@ export default function Leagues({ onAuthError }) {
                 <input inputMode="numeric" value={form.founded_year ?? ''} onChange={(e) => set('founded_year', e.target.value)} placeholder="2010" />
               </label>
             </div>
+            <label>Home city <span className="hint">Puts the league on the map. Pick from the list.</span>
+              <input value={form.city ?? ''} onChange={(e) => set('city', e.target.value)} list="ph-places" placeholder="Quezon City" />
+            </label>
+            <datalist id="ph-places">{places.map((p) => <option key={`${p.name}-${p.province}`} value={p.name}>{p.province}</option>)}</datalist>
           </fieldset>
 
           <fieldset>

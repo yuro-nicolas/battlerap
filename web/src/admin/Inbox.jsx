@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const TABS = [['pending', 'To review'], ['approved', 'Accepted'], ['rejected', 'Dismissed']];
-const KIND = { battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
+const KIND = { event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
 const kindOf = (s) => (s.type === 'correction' ? s.payload.kind : s.type);
+
 const ytLink = (id) => `https://www.youtube.com/watch?v=${id}`;
 
 function Item({ sub, leagues, onDone, onError }) {
@@ -16,6 +17,7 @@ function Item({ sub, leagues, onDone, onError }) {
     winner_side: p.winner_side,
     proof_url: p.proof_url || '',
     new_name: p.new_name || '',
+    ev_name: p.name || '', ev_date: p.date || '', ev_city: p.city || '', ev_venue: p.venue || '', ev_card: p.card || '',
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setEdits((x) => ({ ...x, [k]: e.target.value }));
@@ -28,6 +30,7 @@ function Item({ sub, leagues, onDone, onError }) {
         if (kind === 'battle') body = { names: edits.names.trim(), league_id: edits.league_id || null };
         if (kind === 'result') body = { winner_side: Number(edits.winner_side), proof_url: edits.proof_url.trim() };
         if (kind === 'name') body = { new_name: edits.new_name.trim() };
+        if (kind === 'event') body = { name: edits.ev_name, date: edits.ev_date, city: edits.ev_city, venue: edits.ev_venue, card: edits.ev_card, league_id: edits.league_id || null };
       }
       await api(`/admin/submissions/${sub.id}/${action}`, { method: 'POST', body });
       onDone(action === 'accept' ? 'Accepted and applied' : 'Dismissed');
@@ -38,7 +41,7 @@ function Item({ sub, leagues, onDone, onError }) {
     }
   }
 
-  const acceptLabel = { battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
+  const acceptLabel = { event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
   return (
     <li className="inbox-item">
       <header className="inbox-head">
@@ -68,6 +71,27 @@ function Item({ sub, leagues, onDone, onError }) {
               <p>{p.names || 'Names from the title'}{sub.league_name && `, ${sub.league_name}`}</p>
             )}
           </div>
+        </div>
+      )}
+
+      {kind === 'event' && (
+        <div className="inbox-body">
+          {pending ? (
+            <div className="inbox-fields ev">
+              <label>Name <input value={edits.ev_name} onChange={set('ev_name')} /></label>
+              <label>Date <input type="date" value={edits.ev_date} onChange={set('ev_date')} /></label>
+              <label>City <input value={edits.ev_city} onChange={set('ev_city')} /></label>
+              <label>Venue <input value={edits.ev_venue} onChange={set('ev_venue')} /></label>
+              <label>League
+                <select value={edits.league_id} onChange={set('league_id')}>
+                  <option value="">None</option>
+                  {leagues.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+              </label>
+              <label className="wide">Card <textarea rows={4} value={edits.ev_card} onChange={set('ev_card')} /></label>
+            </div>
+          ) : <p><strong>{p.name}</strong>, {p.date}{p.city && `, ${p.city}`}</p>}
+          {p.source_url && <p>Post: <a href={p.source_url} target="_blank" rel="noreferrer">{p.source_url}</a></p>}
         </div>
       )}
 

@@ -4,8 +4,9 @@ import { getChannel, listUploads, getVideos } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
 import { collectSource } from '../src/collector.js';
 import { listSubmissions, acceptSubmission, dismissSubmission } from './submissions.js';
+import { PLACES } from '../src/places.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult, saveEvent, deleteEvent,
 } from './services.js';
 
 const PAGE = 50;
@@ -252,7 +253,7 @@ export function adminRouter() {
   r.get('/leagues/:id', async (req, res) => {
     const leagueId = id(req.params.id);
     const { rows } = await query(
-      'SELECT id, name, slug, description, banner_url, founded_year FROM leagues WHERE id = $1',
+      'SELECT id, name, slug, description, banner_url, founded_year, city FROM leagues WHERE id = $1',
       [leagueId],
     );
     if (!rows.length) throw new HttpError(404, 'League not found');
@@ -363,6 +364,26 @@ export function adminRouter() {
   });
   r.post('/submissions/:id/dismiss', async (req, res) => {
     res.json(await dismissSubmission(id(req.params.id), req.body?.note));
+  });
+
+  r.get('/places', (req, res) => res.json(PLACES));
+
+  r.get('/events', async (req, res) => {
+    const { rows } = await query(
+      `SELECT ev.id, ev.slug, ev.name, ev.date::text AS date, ev.start_time, ev.league_id, ev.venue, ev.city, ev.lat, ev.lng,
+              ev.source_url, ev.poster_url, ev.notes, ev.card, l.name AS league
+       FROM events ev LEFT JOIN leagues l ON l.id = ev.league_id ORDER BY ev.date DESC, ev.id DESC`);
+    res.json(rows);
+  });
+  r.post('/events', async (req, res) => {
+    res.status(201).json(await tx((c) => saveEvent(c, null, req.body ?? {})));
+  });
+  r.put('/events/:id', async (req, res) => {
+    res.json(await tx((c) => saveEvent(c, id(req.params.id), req.body ?? {})));
+  });
+  r.delete('/events/:id', async (req, res) => {
+    await tx((c) => deleteEvent(c, id(req.params.id)));
+    res.json({ ok: true });
   });
 
   r.get('/audit', async (req, res) => {

@@ -4,11 +4,13 @@ import { matchupText, useApi, useTitle } from './shared.jsx';
 
 const GENERAL = [
   ['battle', 'Missing battle'],
+  ['event', 'Event'],
   ['other', 'Something else'],
 ];
 
 const HEADINGS = {
   battle: ['Send a missing battle', 'Know a battle that isn’t here yet? Paste its YouTube link.'],
+  event: ['Send an event', 'An upcoming show, or one that isn’t on record. A link to the league’s post helps it go up faster.'],
   result: ['Who won?', 'Pick the winner. Results are checked against the video or the league before they show up.'],
   name: ['Fix a name', 'Spelled wrong, or the emcee goes by something else now? Tell us the right name.'],
   other: ['Tell us what to fix', 'Wrong date, wrong league, a duplicate, anything else. Every message is read.'],
@@ -31,7 +33,7 @@ export default function Submit() {
   const emceeSlug = params.get('emcee');
   const battle = useApi((type === 'result' || type === 'other') && battleId ? `/battles/${battleId}` : null);
   const emcee = useApi(type === 'name' && emceeSlug ? `/emcees/${emceeSlug}` : null);
-  const leagues = useApi(type === 'battle' ? '/leagues' : null);
+  const leagues = useApi(type === 'battle' || type === 'event' ? '/leagues' : null);
   const [form, setForm] = useState({});
   const [state, setState] = useState({ busy: false, error: '', sent: false, existing: null });
   useTitle(HEADINGS[type][0]);
@@ -113,6 +115,37 @@ export default function Submit() {
                   <option value="">Not sure, or not listed</option>
                   {(leagues.data || []).map((l) => <option key={l.slug} value={l.slug}>{l.name}</option>)}
                 </select>
+              </Field>
+            </>
+          )}
+
+          {type === 'event' && (
+            <>
+              <Field label="Event name">
+                <input required value={form.name || ''} onChange={set('name')} maxLength={120} />
+              </Field>
+              <div className="field-row">
+                <Field label="Date">
+                  <input type="date" required value={form.date || ''} onChange={set('date')} />
+                </Field>
+                <Field label="City">
+                  <input value={form.city || ''} onChange={set('city')} maxLength={120} placeholder="Quezon City" />
+                </Field>
+              </div>
+              <Field label="Venue (optional)">
+                <input value={form.venue || ''} onChange={set('venue')} maxLength={160} />
+              </Field>
+              <Field label="League (optional)">
+                <select value={form.league || ''} onChange={set('league')}>
+                  <option value="">Not sure, or not listed</option>
+                  {(leagues.data || []).map((l) => <option key={l.slug} value={l.slug}>{l.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Link to the event post (optional)">
+                <input type="url" value={form.source_url || ''} onChange={set('source_url')} placeholder="https://" inputMode="url" />
+              </Field>
+              <Field label="The card (optional)" hint="One matchup per line, like “Emcee A vs Emcee B”.">
+                <textarea rows={5} value={form.card || ''} onChange={set('card')} maxLength={2000} />
               </Field>
             </>
           )}

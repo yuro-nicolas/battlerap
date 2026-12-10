@@ -35,6 +35,7 @@ const Icon = {
   battles: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m10 9 5 3-5 3z" /></>,
   emcees: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></>,
   leagues: <><path d="M5 4h14v4a7 7 0 0 1-14 0z" /><path d="M9 20h6M12 15v5" /></>,
+  events: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
 };
 
@@ -61,6 +62,7 @@ export default function Layout() {
           <NavLink to="/battles">Battles</NavLink>
           <NavLink to="/emcees">Emcees</NavLink>
           <NavLink to="/leagues">Leagues</NavLink>
+          <NavLink to="/events" className={({ isActive }) => (isActive || pathname === '/map' ? 'active' : '')}>Events</NavLink>
         </nav>
         <SearchBox />
       </header>
@@ -75,7 +77,7 @@ export default function Layout() {
       </footer>
 
       <nav className="tabbar" aria-label="Main">
-        {[['/', 'Home', 'home'], ['/battles', 'Battles', 'battles'], ['/emcees', 'Emcees', 'emcees'], ['/leagues', 'Leagues', 'leagues'], ['/search', 'Search', 'search']].map(([to, label, icon]) => (
+        {[['/', 'Home', 'home'], ['/battles', 'Battles', 'battles'], ['/emcees', 'Emcees', 'emcees'], ['/leagues', 'Leagues', 'leagues'], ['/events', 'Events', 'events'], ['/search', 'Search', 'search']].map(([to, label, icon]) => (
           <NavLink key={to} to={to} end={to === '/'}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{Icon[icon]}</svg>
             <span>{label}</span>

@@ -4,7 +4,9 @@ import { Router } from 'express';
 import { query } from '../src/db.js';
 import { getVideos, parseVideoId } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
-import { HttpError, tx, approveVideo, setBattleResult, renameEmcee } from './services.js';
+import { HttpError, tx, approveVideo, setBattleResult, renameEmcee, sidesFromText, saveEvent } from './services.js';
+
+export { sidesFromText };
 
 const LIMIT_PER_HOUR = 8;
 const LIMIT_PER_DAY = 30;
@@ -19,15 +21,6 @@ const httpsLink = (v) => {
   if (s && !/^https:\/\/\S+$/.test(s)) throw new HttpError(400, 'Links must start with https://');
   return s;
 };
-
-/** "A & B vs C" → [['A','B'],['C']]; null if fewer than two sides. */
-export function sidesFromText(value) {
-  const sides = String(value ?? '')
-    .split(/\s+(?:vs\.?|v\.?)\s+/i)
-    .map((side) => side.split(/\s*(?:&|\/|,|\band\b)\s*/i).map((n) => n.trim()).filter(Boolean))
-    .filter((side) => side.length);
-  return sides.length >= 2 ? sides : null;
-}
 
 const ipHash = (ip) => createHash('sha256').update(`${ip}|${process.env.JWT_SECRET || 'battlerap'}`).digest('hex').slice(0, 32);
 
@@ -69,6 +62,26 @@ async function validate(body) {
       if (!newName) throw new HttpError(400, 'Write the correct name');
       if (newName === e.rows[0].display_name) throw new HttpError(400, 'That is already the name shown');
       return { type: 'correction', payload: { kind: 'name', emcee_id: e.rows[0].id, old_name: e.rows[0].display_name, new_name: newName, note } };
+    }
+    case 'event': {
+      const name = text(body.name, 120);
+      if (!name) throw new HttpError(400, 'Give the event’s name');
+      const date = String(body.date ?? '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'Pick the date');
+      let leagueId = null;
+      if (body.league) {
+        const l = await query('SELECT id FROM leagues WHERE slug = $1', [text(body.league, 120)]);
+        if (!l.rows.length) throw new HttpError(400, 'Unknown league');
+        leagueId = l.rows[0].id;
+      }
+      const card = text(body.card, 2000);
+      for (const line of card.split('\n').map((x) => x.trim()).filter(Boolean)) {
+        if (!sidesFromText(line)) throw new HttpError(400, `"${line}" should look like "Emcee A vs Emcee B"`);
+      }
+      return {
+        type: 'event',
+        payload: { name, date, league_id: leagueId, venue: text(body.venue, 160), city: text(body.city, 120), source_url: httpsLink(body.source_url), card, note },
+      };
     }
     case 'other': {
       if (!note) throw new HttpError(400, 'Write what should change');
@@ -183,6 +196,10 @@ export async function acceptSubmission(id, edits = {}) {
         sourceUrl: edits.proof_url ?? p.proof_url,
       });
       applied = { battle_id: p.battle_id, ...res };
+    } else if (sub.type === 'event') {
+      const merged = { ...p, ...edits };
+      const e = await saveEvent(client, null, merged);
+      applied = { event_id: e.id, slug: e.slug };
     } else if (sub.type === 'correction' && p.kind === 'name') {
       await renameEmcee(client, p.emcee_id, edits.new_name ?? p.new_name);
       applied = { emcee_id: p.emcee_id, name: edits.new_name ?? p.new_name };

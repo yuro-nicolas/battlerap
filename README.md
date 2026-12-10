@@ -196,6 +196,13 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Events and the map
+
+- **Admin, Events tab**: add a show with its date, time, league, venue, city, the league's post and poster links, notes, and the card (one matchup per line, "A vs B", & for teams). Visitors can also send events from /submit; they arrive in the Inbox.
+- **Event pages** (/events/…) show the card. Once a league uploads a battle from it (same emcees, same league, from 3 days before to 8 months after the show), the matchup links to the video by itself.
+- **/events** lists what's coming up and past events by year; the home page and league pages get a "Coming up" row.
+- **/map** puts leagues (set a league's **Home city** in the Leagues tab) and events on a map of the Philippines. Cities come from a built-in list (`src/places.js`) so no paid map service is needed; type exact coordinates on an event if the city center isn't close enough. Map tiles are CARTO's dark style over OpenStreetMap, free with credit for a site this size.
+
 ## Discovery
 
 (The server and the collector apply the schema on start, so new tables arrive with a deploy; `npm run migrate` still works by hand.)

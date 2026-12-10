@@ -214,3 +214,11 @@ CREATE TABLE IF NOT EXISTS video_view_history (
   view_count  BIGINT NOT NULL,
   PRIMARY KEY (video_id, day)
 );
+
+-- Events: dated shows with a venue and a planned card of matchups.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS start_time TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS notes TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS card JSONB NOT NULL DEFAULT '[]';
+CREATE UNIQUE INDEX IF NOT EXISTS events_slug ON events (slug);
+CREATE INDEX IF NOT EXISTS events_date ON events (date);

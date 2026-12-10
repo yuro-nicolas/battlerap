@@ -7,9 +7,10 @@ import Leagues from './Leagues.jsx';
 import Tournaments from './Tournaments.jsx';
 import Results from './Results.jsx';
 import Inbox from './Inbox.jsx';
+import Events from './Events.jsx';
 import './admin.css';
 
-const PAGES = { queue: 'Review queue', inbox: 'Inbox', results: 'Results', emcees: 'Emcees', leagues: 'Leagues', tournaments: 'Tournaments', activity: 'Activity' };
+const PAGES = { queue: 'Review queue', inbox: 'Inbox', results: 'Results', emcees: 'Emcees', leagues: 'Leagues', events: 'Events', tournaments: 'Tournaments', activity: 'Activity' };
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -108,6 +109,7 @@ export default function AdminApp() {
         {page === 'results' && <Results onAuthError={onAuthError} />}
         {page === 'emcees' && <Emcees onAuthError={onAuthError} />}
         {page === 'leagues' && <Leagues onAuthError={onAuthError} />}
+        {page === 'events' && <Events onAuthError={onAuthError} />}
         {page === 'tournaments' && <Tournaments onAuthError={onAuthError} />}
         {page === 'activity' && <Activity onAuthError={onAuthError} />}
       </main>

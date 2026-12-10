@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { EventCard } from './Events.jsx';
 import { BattleCard, BigMatchup, EmceeCard, Rail, Status, Thumb, compact, fmtDate, matchupText, n, useApi, useTitle } from './shared.jsx';
 
 export default function Home() {
@@ -37,6 +38,12 @@ export default function Home() {
       )}
 
       <div className="stack">
+        {d.events?.length > 0 && (
+          <Rail title="Coming up" to="/events" linkLabel="All events" className="events-rail">
+            {d.events.map((e) => <EventCard key={e.slug} event={e} />)}
+          </Rail>
+        )}
+
         {d.trending?.length >= 3 && (
           <Rail title="Trending this week" to="/battles?sort=views" linkLabel="Most viewed">
             {d.trending.map((b) => <BattleCard key={b.id} battle={b} note={`${compact(b.views_per_day)} views a day`} />)}

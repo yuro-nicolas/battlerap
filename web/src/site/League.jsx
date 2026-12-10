@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BattleCard, Pager, Rail, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
+import { EventCard } from './Events.jsx';
 
 /** A champion in a tournament row: their latest battle as the picture, the year as the big number. */
 function ChampionCard({ champ, titles }) {
@@ -74,6 +75,7 @@ export default function League() {
   };
   const league = useApi(`/leagues/${slug}`);
   const battles = useApi(`/battles?league=${encodeURIComponent(slug)}&page=${page}`);
+  const events = useApi(`/events?league=${encodeURIComponent(slug)}`);
   const l = league.data;
   useTitle(l?.name);
   if (!l) return <Status state={league} notFound="That league isn't in the archive." />;
@@ -91,6 +93,7 @@ export default function League() {
           <BackLink />
           <h1 className="banner-name">{l.name}</h1>
           <p className="meta-pills">
+            {l.city && <Link className="pill" to={`/map?at=${l.lat},${l.lng}`}>{l.city}</Link>}
             {l.founded_year && <span className="pill">Founded {l.founded_year}</span>}
             <span className="pill">{n(l.battles)} battles</span>
             <span className="pill">{n(l.emcees)} emcees</span>
@@ -104,6 +107,12 @@ export default function League() {
           <section className="about">
             {l.description.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}
           </section>
+        )}
+
+        {events.data?.upcoming.length > 0 && (
+          <Rail title="Coming up" to="/events" linkLabel="All events" className="events-rail">
+            {events.data.upcoming.map((e) => <EventCard key={e.slug} event={e} />)}
+          </Rail>
         )}
 
         {(l.champions.length > 0 || l.tournaments.length > 0) && (

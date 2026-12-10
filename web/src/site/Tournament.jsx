@@ -79,7 +79,7 @@ function Bracket({ rounds }) {
   );
 }
 
-function BackLink({ to, label }) {
+export function BackLink({ to, label }) {
   const navigate = useNavigate();
   const location = useLocation();
   return (

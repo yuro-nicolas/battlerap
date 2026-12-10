@@ -127,6 +127,24 @@ async function tournamentMeta(slug) {
   };
 }
 
+async function eventMeta(slug, origin) {
+  const { rows } = await query(
+    `SELECT ev.name, ev.date, ev.venue, ev.city, ev.card, ev.poster_url, l.name AS league
+     FROM events ev LEFT JOIN leagues l ON l.id = ev.league_id WHERE ev.slug = $1`, [slug]);
+  const e = rows[0];
+  if (!e) return null;
+  const when = new Date(e.date).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+  const where = [e.venue, e.city].filter(Boolean).join(', ');
+  const top = (e.card || []).slice(0, 3).map((m) => m.sides.map((s) => s.join(' & ')).join(' vs ')).join('; ');
+  const poster = e.poster_url ? (e.poster_url.startsWith('/') ? `${origin}${e.poster_url}` : e.poster_url) : null;
+  return {
+    title: e.name,
+    description: `${when}${where ? ` at ${where}` : ''}.${top ? ` ${top}.` : ''}${e.league ? ` ${e.league} on Battlerap.` : ''}`,
+    image: poster,
+    type: 'website',
+  };
+}
+
 /** Preview details for a page address, or the site defaults. Never throws. */
 export async function metaFor(path, origin) {
   try {
@@ -135,6 +153,9 @@ export async function metaFor(path, origin) {
     if ((m = path.match(/^\/emcees\/([^/?#]+)\/?$/))) return (await emceeMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
     if ((m = path.match(/^\/leagues\/([^/?#]+)\/?$/))) return (await leagueMeta(decodeURIComponent(m[1]), origin)) ?? DEFAULT;
     if ((m = path.match(/^\/tournaments\/([^/?#]+)\/?$/))) return (await tournamentMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
+    if ((m = path.match(/^\/events\/([^/?#]+)\/?$/))) return (await eventMeta(decodeURIComponent(m[1]), origin)) ?? DEFAULT;
+    if (path === '/events') return { ...DEFAULT, title: 'Events', description: 'Upcoming Philippine battle rap events, with dates, venues and the card.' };
+    if (path === '/map') return { ...DEFAULT, title: 'Battle rap map', description: 'Where Philippine battle rap happens: leagues and events across the country.' };
     if (path === '/battles') return { ...DEFAULT, title: 'Battles', description: 'Every Philippine battle rap battle on record, by league, year and emcee.' };
     if (path === '/emcees') return { ...DEFAULT, title: 'Emcees', description: 'Every emcee in Philippine battle rap, sorted by battles, views or name.' };
     if (path === '/leagues') return { ...DEFAULT, title: 'Leagues', description: 'Philippine battle rap leagues: FlipTop, Motus, Sunugan and more, with their champions.' };
@@ -150,9 +171,9 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;'
 export function renderHtml(template, meta, url) {
   const title = meta === DEFAULT || meta.title === DEFAULT.title ? DEFAULT.title : `${meta.title} | ${SITE}`;
   // Pages without their own picture use the site's share image (web/public/og.png).
-  const own = Boolean(meta.image);
   const image = meta.image || `${new URL(url).origin}/og.png`;
-  const [w, h] = own ? [480, 360] : [1200, 630];
+  // Sizes we know: YouTube's hqdefault thumbnails and our own share image. Banners and posters vary.
+  const size = !meta.image ? [1200, 630] : /i\.ytimg\.com\/vi\/[^/]+\/hqdefault/.test(image) ? [480, 360] : null;
   const tags = [
     `<meta property="og:site_name" content="${SITE}" />`,
     `<meta property="og:type" content="${esc(meta.type)}" />`,
@@ -161,8 +182,8 @@ export function renderHtml(template, meta, url) {
     `<meta property="og:url" content="${esc(url)}" />`,
     `<link rel="canonical" href="${esc(url)}" />`,
     `<meta property="og:image" content="${esc(image)}" />`,
-    `<meta property="og:image:width" content="${w}" />`,
-    `<meta property="og:image:height" content="${h}" />`,
+    size && `<meta property="og:image:width" content="${size[0]}" />`,
+    size && `<meta property="og:image:height" content="${size[1]}" />`,
     '<meta name="twitter:card" content="summary_large_image" />',
     `<meta name="twitter:title" content="${esc(meta.title)}" />`,
     `<meta name="twitter:description" content="${esc(meta.description)}" />`,

@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import AdminApp from './admin/AdminApp.jsx';
@@ -13,6 +13,10 @@ import League from './site/League.jsx';
 import Search from './site/Search.jsx';
 import Submit from './site/Submit.jsx';
 import Compare from './site/Compare.jsx';
+import Events from './site/Events.jsx';
+import Event from './site/Event.jsx';
+
+const MapPage = lazy(() => import('./site/MapPage.jsx'));
 import Tournament from './site/Tournament.jsx';
 import NotFound from './site/NotFound.jsx';
 
@@ -33,6 +37,9 @@ createRoot(document.getElementById('root')).render(
           <Route path="search" element={<Search />} />
           <Route path="submit" element={<Submit />} />
           <Route path="compare" element={<Compare />} />
+          <Route path="events" element={<Events />} />
+          <Route path="events/:slug" element={<Event />} />
+          <Route path="map" element={<Suspense fallback={<p className="status narrow-top">Loading the map…</p>}><MapPage /></Suspense>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

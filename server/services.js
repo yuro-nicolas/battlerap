@@ -2,6 +2,7 @@
 // and writes an audit_log row, so every change can be traced and undone.
 import { pool } from '../src/db.js';
 import { normalizeAlias, formatFor } from '../src/parser.js';
+import { findPlace } from '../src/places.js';
 
 export class HttpError extends Error {
   constructor(status, message, extra = null) {
@@ -384,9 +385,15 @@ export async function saveLeaguePage(client, leagueId, input) {
     throw new HttpError(400, 'A tournament can only have one champion per year. Add an edition name to tell two apart');
   }
 
+  // Home city for the map; coordinates come from the city list.
+  const city = text(input.city, 120);
+  const place = findPlace(city);
+  if (city && !place) throw new HttpError(400, `"${city}" isn't in the city list. Pick one from the suggestions`);
   await client.query(
-    `UPDATE leagues SET description = $2, banner_url = $3, tournament_name = $4, founded_year = $5 WHERE id = $1`,
-    [leagueId, text(input.description), url(input.banner_url), text(input.tournament_name, 80), founded],
+    `UPDATE leagues SET description = $2, banner_url = $3, tournament_name = $4, founded_year = $5,
+            city = $6, region = $7, lat = $8, lng = $9 WHERE id = $1`,
+    [leagueId, text(input.description), url(input.banner_url), text(input.tournament_name, 80), founded,
+      place?.name ?? null, place?.province ?? null, place?.lat ?? null, place?.lng ?? null],
   );
   await client.query('DELETE FROM league_champions WHERE league_id = $1', [leagueId]);
   for (const [i, c] of champions.entries()) {
@@ -528,4 +535,92 @@ export async function setBattleResult(client, battleId, { winnerSide, sourceUrl 
     { winner_side: b.winner_side, result_source_url: b.result_source_url },
     { winner_side: side, result_source_url: source });
   return { winner_side: side, result_source_url: source };
+}
+
+/** "A & B vs C" → [['A','B'],['C']]; null if fewer than two sides. */
+export function sidesFromText(value) {
+  const sides = String(value ?? '')
+    .split(/\s+(?:vs\.?|v\.?)\s+/i)
+    .map((side) => side.split(/\s*(?:&|\/|,|\band\b)\s*/i).map((n) => n.trim()).filter(Boolean))
+    .filter((side) => side.length);
+  return sides.length >= 2 ? sides : null;
+}
+
+/**
+ * Creates (id = null) or updates an event. `card` is a list of matchups, as text ("A vs B")
+ * or as sides ([['A'], ['B']]). Coordinates come from the city when not given.
+ */
+export async function saveEvent(client, eventId, input) {
+  const text = (v, max = 200) => {
+    const s = String(v ?? '').trim();
+    if (s.length > max) throw new HttpError(400, `Text is too long (over ${max} characters)`);
+    return s || null;
+  };
+  const link = (v) => {
+    const s = text(v, 1000);
+    if (s && !/^https:\/\/\S+$/.test(s)) throw new HttpError(400, 'Links must start with https://');
+    return s;
+  };
+  const name = text(input.name, 120);
+  if (!name) throw new HttpError(400, 'Give the event a name');
+  const date = String(input.date ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new HttpError(400, 'Pick the event date');
+  const leagueId = input.league_id ? Number(input.league_id) : null;
+  if (leagueId && !(await client.query('SELECT 1 FROM leagues WHERE id = $1', [leagueId])).rows.length) throw new HttpError(400, 'Unknown league');
+
+  const city = text(input.city, 120);
+  let lat = input.lat === '' || input.lat == null ? null : Number(input.lat);
+  let lng = input.lng === '' || input.lng == null ? null : Number(input.lng);
+  if ((lat === null) !== (lng === null)) throw new HttpError(400, 'Fill in both latitude and longitude, or neither');
+  if (lat !== null && !(lat >= 4 && lat <= 22 && lng >= 114 && lng <= 128)) throw new HttpError(400, 'Those coordinates are outside the Philippines');
+  if (lat === null && city) ({ lat = null, lng = null } = findPlace(city) ?? {});
+
+  const raw = Array.isArray(input.card) ? input.card : String(input.card ?? '').split('\n');
+  const card = [];
+  for (const item of raw) {
+    if (Array.isArray(item?.sides) || Array.isArray(item)) {
+      const sides = (item.sides ?? item).map((side) => side.map((n) => String(n).trim()).filter(Boolean)).filter((x) => x.length);
+      if (sides.length >= 2) card.push({ sides });
+      continue;
+    }
+    const line = String(item ?? '').trim();
+    if (!line) continue;
+    const sides = sidesFromText(line);
+    if (!sides) throw new HttpError(400, `"${line}" should look like "Emcee A vs Emcee B"`);
+    card.push({ sides });
+  }
+  if (card.length > 40) throw new HttpError(400, 'A card can have at most 40 matchups');
+
+  const fields = [name, date, leagueId, text(input.venue, 160), city, lat, lng, text(input.start_time, 40),
+    link(input.source_url), link(input.poster_url), text(input.notes, 2000), JSON.stringify(card)];
+  if (eventId) {
+    const { rows } = await client.query('SELECT name, date FROM events WHERE id = $1 FOR UPDATE', [eventId]);
+    if (!rows.length) throw new HttpError(404, 'Event not found');
+    await client.query(
+      `UPDATE events SET name = $2, date = $3, league_id = $4, venue = $5, city = $6, lat = $7, lng = $8,
+              start_time = $9, source_url = $10, poster_url = $11, notes = $12, card = $13 WHERE id = $1`,
+      [eventId, ...fields],
+    );
+    await audit(client, 'edit_event', 'event', eventId, rows[0], { name, date, card: card.length });
+    const { rows: [e] } = await client.query('SELECT id, slug FROM events WHERE id = $1', [eventId]);
+    return e;
+  }
+  const base = slugify(name) || 'event';
+  let slug = base;
+  for (let i = 2; (await client.query('SELECT 1 FROM events WHERE slug = $1', [slug])).rows.length; i += 1) {
+    slug = i === 2 && !base.includes(date.slice(0, 4)) ? `${base}-${date.slice(0, 4)}` : `${base}-${i}`;
+  }
+  const { rows: [e] } = await client.query(
+    `INSERT INTO events (name, date, league_id, venue, city, lat, lng, start_time, source_url, poster_url, notes, card, slug)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, slug`,
+    [...fields, slug],
+  );
+  await audit(client, 'add_event', 'event', e.id, null, { name, date, card: card.length });
+  return e;
+}
+
+export async function deleteEvent(client, eventId) {
+  const { rows } = await client.query('DELETE FROM events WHERE id = $1 RETURNING name, date', [eventId]);
+  if (!rows.length) throw new HttpError(404, 'Event not found');
+  await audit(client, 'delete_event', 'event', eventId, rows[0], null);
 }
