@@ -18,7 +18,7 @@ const SIDES = `(
 
 const BATTLE_FIELDS = `
   b.id, b.title, b.format, b.battle_date, b.winner_side,
-  v.youtube_video_id, v.thumbnail_url,
+  v.youtube_video_id, v.thumbnail_url, v.view_count,
   l.name AS league, l.slug AS league_slug,
   ${SIDES} AS sides`;
 
@@ -188,7 +188,12 @@ export function publicRouter() {
 
   r.get('/emcees', async (req, res) => {
     const page = pageOf(req.query);
-    const sort = req.query.sort === 'name' ? 'e.display_name' : 'battles DESC, e.display_name';
+    const SORTS = {
+      battles: 'battles DESC, e.display_name',
+      views: 'views DESC, battles DESC, e.display_name',
+      name: 'e.display_name',
+    };
+    const sort = SORTS[req.query.sort] ?? SORTS.battles;
     const params = [];
     let filter = '';
     if (req.query.q) {
@@ -198,17 +203,19 @@ export function publicRouter() {
     params.push(60, (page - 1) * 60);
     const { rows } = await query(
       `SELECT e.display_name AS name, e.slug, count(*)::int AS battles,
+              coalesce(sum(v.view_count), 0)::bigint AS views,
               max(b.battle_date) AS last_battle, ${EMCEE_THUMB}, count(*) OVER()::int AS total
        FROM emcees e
        JOIN battle_participants bp ON bp.emcee_id = e.id
        JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+       LEFT JOIN videos v ON v.id = b.video_id
        WHERE true ${filter}
        GROUP BY e.id
        ORDER BY ${sort}
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params,
     );
-    res.json({ items: rows.map(({ total, ...e }) => e), total: rows[0]?.total ?? 0, page, pageSize: 60 });
+    res.json({ items: rows.map(({ total, views, ...e }) => ({ ...e, views: Number(views) })), total: rows[0]?.total ?? 0, page, pageSize: 60 });
   });
 
   r.get('/emcees/:slug', async (req, res) => {
@@ -248,6 +255,7 @@ export function publicRouter() {
     const leagueCounts = {};
     for (const b of list) if (b.league) leagueCounts[b.league_slug] = { name: b.league, slug: b.league_slug, battles: (leagueCounts[b.league_slug]?.battles ?? 0) + 1 };
     const dated = list.filter((b) => b.battle_date).map((b) => b.battle_date);
+    const views = list.reduce((sum, b) => sum + Number(b.view_count ?? 0), 0);
     // Results only count when a source backs them (see the result_needs_source constraint).
     const decided = list.filter((b) => b.winner_side);
     const wins = decided.filter((b) => b.winner_side === b.my_side).length;
@@ -262,6 +270,7 @@ export function publicRouter() {
         last: dated.length ? dated[0] : null,
         leagues: Object.values(leagueCounts).sort((a, b) => b.battles - a.battles),
         record: decided.length ? { wins, losses: decided.length - wins } : null,
+        views,
       },
       opponents: opponents.rows,
     });

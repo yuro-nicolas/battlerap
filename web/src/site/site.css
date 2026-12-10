@@ -741,3 +741,5 @@ button.pill:hover { border-color: var(--text); }
   .match.has-video .m-side { padding: 6px 10px; }
   .bracket { grid-template-columns: repeat(var(--rounds), minmax(250px, 1fr)); min-width: calc(var(--rounds) * 294px); }
 }
+
+.card-meta strong { color: var(--text); font-weight: 700; }

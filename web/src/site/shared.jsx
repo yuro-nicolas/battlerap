@@ -29,6 +29,8 @@ export function useTitle(title) {
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }) : '');
 export const year = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', timeZone: 'Asia/Manila' }) : '');
 export const n = (x) => Number(x ?? 0).toLocaleString('en-PH');
+/** 1234567 → "1.2M" */
+export const compact = (x) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(Number(x ?? 0));
 export const matchupText = (battle) => battle.sides.map((s) => s.members.map((m) => m.name).join(' & ')).join(' vs ');
 
 /** YouTube thumbnail with a typographic fallback when there's no image. */
@@ -114,7 +116,9 @@ export function BattleCard({ battle, focus, showLeague = true }) {
 }
 
 /** Card for an emcee, using their latest battle's thumbnail. */
-export function EmceeCard({ emcee, rank }) {
+export function EmceeCard({ emcee, rank, emphasis = 'battles' }) {
+  const battles = <span>{n(emcee.battles)} {emcee.battles === 1 ? 'battle' : 'battles'}</span>;
+  const views = emcee.views != null && <span>{compact(emcee.views)} views</span>;
   return (
     <Link to={`/emcees/${emcee.slug}`} className={rank ? 'ecard ranked' : 'ecard'}>
       {rank && <span className="rank" aria-label={`Rank ${rank}`}>{rank}</span>}
@@ -122,7 +126,9 @@ export function EmceeCard({ emcee, rank }) {
         <Thumb videoId={emcee.cover?.youtube_video_id} src={emcee.cover?.thumbnail_url} label={emcee.name} />
         <span className="ecard-name">{emcee.name}</span>
       </span>
-      <span className="card-meta"><span>{n(emcee.battles)} {emcee.battles === 1 ? 'battle' : 'battles'}</span></span>
+      <span className="card-meta">
+        {emphasis === 'views' ? <>{views && <strong>{views}</strong>}{battles}</> : <>{battles}{views}</>}
+      </span>
     </Link>
   );
 }

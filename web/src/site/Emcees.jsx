@@ -5,7 +5,7 @@ export default function Emcees() {
   useTitle('Emcees');
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1;
-  const sort = params.get('sort') === 'name' ? 'name' : 'battles';
+  const sort = ['name', 'views'].includes(params.get('sort')) ? params.get('sort') : 'battles';
   const q = params.get('q') || '';
   const state = useApi(`/emcees?${new URLSearchParams({ page, sort, ...(q && { q }) })}`);
   const set = (key, value) => {
@@ -27,8 +27,8 @@ export default function Emcees() {
           <Chips
             label="Sort"
             value={sort}
-            onChange={(v) => set('sort', v === 'name' ? 'name' : '')}
-            options={[{ value: 'battles', label: 'Most battles' }, { value: 'name', label: 'A to Z' }]}
+            onChange={(v) => set('sort', v === 'battles' ? '' : v)}
+            options={[{ value: 'battles', label: 'Most battles' }, { value: 'views', label: 'Most views' }, { value: 'name', label: 'A to Z' }]}
           />
           <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
             <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
@@ -38,7 +38,7 @@ export default function Emcees() {
       {!d ? <Status state={state} /> : (
         <>
           {d.items.length === 0 && <p className="status">No emcee goes by that name yet.</p>}
-          <div className="grid emcees">{d.items.map((e) => <EmceeCard key={e.slug} emcee={e} />)}</div>
+          <div className="grid emcees">{d.items.map((e) => <EmceeCard key={e.slug} emcee={e} emphasis={sort === 'views' ? 'views' : 'battles'} />)}</div>
           <Pager page={d.page} total={d.total} pageSize={d.pageSize} onPage={(p) => set('page', String(p))} />
         </>
       )}

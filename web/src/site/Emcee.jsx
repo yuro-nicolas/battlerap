@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BattleCard, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
+import { BattleCard, Status, Thumb, compact, n, useApi, useTitle, year } from './shared.jsx';
 
 export default function Emcee() {
   const { slug } = useParams();
@@ -41,6 +41,7 @@ export default function Emcee() {
           <dl className="facts">
             <div><dt>Battles</dt><dd>{n(stats.battles)}</dd></div>
             {span && <div><dt>Active</dt><dd>{span}</dd></div>}
+            {stats.views > 0 && <div><dt>Total views</dt><dd title={`${n(stats.views)} views`}>{compact(stats.views)}</dd></div>}
             {stats.record && <div><dt>Recorded results</dt><dd>{stats.record.wins} won, {stats.record.losses} lost</dd></div>}
           </dl>
           {stats.leagues.length > 1 ? (

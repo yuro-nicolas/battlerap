@@ -172,3 +172,18 @@ test('tournament page: bracket with auto-linked videos, champion profile, and li
   assert.equal(card.tournament_slug, 'isabuhay-2025');
   assert.equal((await get('/api/public/tournaments/nope')).status, 404);
 });
+
+test('emcees can be sorted by total views', { skip }, async () => {
+  await db.query(`UPDATE videos SET view_count = CASE youtube_video_id WHEN 'yt0' THEN 100 WHEN 'yt1' THEN 200 WHEN 'yt3' THEN 5000 WHEN 'yt4' THEN 900000 ELSE view_count END`);
+  const byViews = (await get('/api/public/emcees?sort=views')).body.items;
+  // POSE & M STAR & WAYAN & JUAN share the 900,000-view battle; KIDLAT and Lhipkram share 5,000.
+  assert.deepEqual(byViews.slice(0, 4).map((e) => e.views), [900000, 900000, 900000, 900000]);
+  const lhip = byViews.find((e) => e.slug === 'lhipkram');
+  assert.equal(lhip.views, 5300); // 100 + 200 + 5000
+  const kidlatIndex = byViews.findIndex((e) => e.slug === 'kidlat');
+  assert.ok(byViews.findIndex((e) => e.slug === 'lhipkram') < kidlatIndex); // more views first
+  const byBattles = (await get('/api/public/emcees')).body.items;
+  assert.equal(byBattles[0].slug, 'lhipkram'); // default sort unchanged
+  const profile = (await get('/api/public/emcees/lhipkram')).body;
+  assert.equal(profile.stats.views, 5300);
+});
