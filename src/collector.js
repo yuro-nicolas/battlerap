@@ -2,7 +2,7 @@
 // Nothing here publishes anything: approved battles are created from the admin queue.
 import { query } from './db.js';
 import { listUploads, getVideos } from './youtube.js';
-import { parseTitle, normalizeAlias } from './parser.js';
+import { parseTitle, normalizeAlias, isShort } from './parser.js';
 import { tx, bulkApproveVideos } from '../server/services.js';
 
 // New videos whose emcee names were read go live without review, unless AUTO_APPROVE=false.
@@ -33,7 +33,8 @@ async function aliasMap(names) {
 
 /** Parses and stores up to 50 videos with 2 queries, instead of 2 per video. */
 async function savePage(videos, source) {
-  const results = videos.map((v) => ({ v, r: parseTitle(v.title, source.title_pattern) }));
+  // Shorts are never battles, whatever the title says.
+  const results = videos.map((v) => ({ v, r: isShort(v) ? { status: 'not_battle' } : parseTitle(v.title, source.title_pattern) }));
   const names = results.flatMap(({ r }) => (r?.status === 'parsed' ? r.sides.flat() : []));
   const aliases = await aliasMap(names);
 
@@ -49,7 +50,7 @@ async function savePage(videos, source) {
     }
     return {
       youtube_video_id: v.youtubeVideoId, title: v.title, description: v.description,
-      published_at: v.publishedAt, thumbnail_url: v.thumbnailUrl, view_count: v.viewCount,
+      published_at: v.publishedAt, thumbnail_url: v.thumbnailUrl, view_count: v.viewCount, duration_seconds: v.durationSeconds,
       parse_status: parseStatus, parsed_json: parsed,
     };
   });
@@ -57,12 +58,12 @@ async function savePage(videos, source) {
   if (records.length) {
     await query(
       `INSERT INTO videos (youtube_video_id, source_id, title, description, published_at,
-                           thumbnail_url, view_count, stats_refreshed_at, parse_status, parsed_json)
+                           thumbnail_url, view_count, duration_seconds, stats_refreshed_at, parse_status, parsed_json)
        SELECT r.youtube_video_id, $2, r.title, r.description, r.published_at,
-              r.thumbnail_url, r.view_count, now(), r.parse_status, r.parsed_json
+              r.thumbnail_url, r.view_count, r.duration_seconds, now(), r.parse_status, r.parsed_json
        FROM jsonb_to_recordset($1::jsonb) AS r(
          youtube_video_id text, title text, description text, published_at timestamptz,
-         thumbnail_url text, view_count bigint, parse_status text, parsed_json jsonb)
+         thumbnail_url text, view_count bigint, duration_seconds int, parse_status text, parsed_json jsonb)
        ON CONFLICT (youtube_video_id) DO NOTHING`,
       [JSON.stringify(records), source.id],
     );
@@ -131,10 +132,10 @@ export async function refreshStats() {
   if (fresh.length) {
     await query(
       `UPDATE videos v SET view_count = r.view_count, thumbnail_url = r.thumbnail_url,
-                           title = r.title, stats_refreshed_at = now()
-       FROM jsonb_to_recordset($1::jsonb) AS r(id text, view_count bigint, thumbnail_url text, title text)
+                           title = r.title, duration_seconds = coalesce(r.duration_seconds, v.duration_seconds), stats_refreshed_at = now()
+       FROM jsonb_to_recordset($1::jsonb) AS r(id text, view_count bigint, thumbnail_url text, title text, duration_seconds int)
        WHERE v.youtube_video_id = r.id`,
-      [JSON.stringify(fresh.map((v) => ({ id: v.youtubeVideoId, view_count: v.viewCount, thumbnail_url: v.thumbnailUrl, title: v.title })))],
+      [JSON.stringify(fresh.map((v) => ({ id: v.youtubeVideoId, view_count: v.viewCount, thumbnail_url: v.thumbnailUrl, title: v.title, duration_seconds: v.durationSeconds })))],
     );
   }
   return fresh.length;

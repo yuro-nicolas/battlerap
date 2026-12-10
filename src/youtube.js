@@ -59,11 +59,19 @@ export async function* listUploads(playlistId, { maxPages = 20 } = {}) {
   }
 }
 
+/** "PT1H2M3S" → 3723 seconds. */
+export function parseDuration(iso) {
+  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso ?? '');
+  if (!m) return null;
+  const [, d = 0, h = 0, min = 0, sec = 0] = m.map((x) => Number(x ?? 0));
+  return d * 86400 + h * 3600 + min * 60 + sec;
+}
+
 /** Fetches details for up to any number of IDs, 50 per call. */
 export async function getVideos(ids) {
   const out = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const data = await call('videos', { part: 'snippet,statistics', id: ids.slice(i, i + 50).join(','), maxResults: 50 });
+    const data = await call('videos', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + 50).join(','), maxResults: 50 });
     for (const v of data.items || []) {
       const thumbs = v.snippet.thumbnails || {};
       out.push({
@@ -73,6 +81,7 @@ export async function getVideos(ids) {
         publishedAt: v.snippet.publishedAt,
         thumbnailUrl: (thumbs.high || thumbs.medium || thumbs.default || {}).url || null,
         viewCount: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : null,
+        durationSeconds: parseDuration(v.contentDetails?.duration),
       });
     }
   }

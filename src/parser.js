@@ -16,6 +16,12 @@ const NOT_BATTLE = new RegExp(
 // Never a rap battle, even when the title has "vs": beatbox battles and Sound Check videos.
 const ALWAYS_EXCLUDED = /\b(beat ?box|sound[\s-]?check)/i;
 
+// YouTube Shorts are at most 3 minutes; a full battle is always longer.
+export const SHORTS_MAX_SECONDS = 180;
+/** True for YouTube Shorts: 3 minutes or less, or tagged #shorts. */
+export const isShort = ({ durationSeconds, title }) =>
+  (durationSeconds != null && durationSeconds > 0 && durationSeconds <= SHORTS_MAX_SECONDS) || /#shorts?\b/i.test(title ?? '');
+
 /** True for titles that are never treated as battles, approved or not. */
 export const isAlwaysExcluded = (title) => ALWAYS_EXCLUDED.test(title ?? '');
 const TRAILING_VENUE = /\s+(?:(?:fliptop|motus|sunugan)\b.*|sa\s+\S.*)$/i;

@@ -351,3 +351,40 @@ test('fix-approved repairs glued-on names but never overwrites names fixed by ha
   const poison = await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name = 'Poison13'`);
   assert.equal(poison.rows[0].n, 1); // joined the existing profile
 });
+
+test('remove-shorts measures videos and takes approved Shorts off the site', { skip }, async () => {
+  const http = await import('node:http');
+  const fake = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const ids = (url.searchParams.get('id') || '').split(',').filter(Boolean);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      items: ids.map((id) => ({ id, snippet: { title: 't', thumbnails: {} }, statistics: {}, contentDetails: { duration: id === 'sh1' ? 'PT50S' : 'PT20M' } })),
+    }));
+  });
+  await new Promise((r) => fake.listen(0, r));
+  try {
+    const add = async (yt, title, sides) => (await db.query(
+      `INSERT INTO videos (youtube_video_id, source_id, title, published_at, parse_status, parsed_json)
+       VALUES ($1, 1, $2, '2026-03-01', 'parsed', $3) RETURNING id`,
+      [yt, title, { format: '1v1', sides: sides.map((s) => s.map((name) => ({ name }))) }],
+    )).rows[0].id;
+    const short = await add('sh1', 'FlipTop - Shorty vs Clippy', [['Shorty'], ['Clippy']]);
+    const full = await add('sh2', 'FlipTop - Fullbattle vs Longform', [['Fullbattle'], ['Longform']]);
+    await api('POST', '/api/admin/videos/bulk-approve', { ids: [short, full] });
+    await db.query(`UPDATE videos SET duration_seconds = NULL WHERE youtube_video_id IN ('sh1', 'sh2')`);
+
+    // Not execFileSync: it would freeze this process, and the fake YouTube server above lives here.
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const env = { ...process.env, DATABASE_URL: DB, YOUTUBE_API_BASE: `http://127.0.0.1:${fake.address().port}`, YOUTUBE_API_KEY: 'x' };
+    const run = async (args) => (await promisify(execFile)(process.execPath, ['scripts/remove-shorts.js', ...args], { env, timeout: 30000 })).stdout;
+    assert.match(await run([]), /Shorty vs Clippy \(50s\)/);
+    assert.match(await run(['--yes']), /1 taken off the site/);
+    const status = async (yt) => (await db.query(`SELECT parse_status FROM videos WHERE youtube_video_id = $1`, [yt])).rows[0].parse_status;
+    assert.equal(await status('sh1'), 'not_battle');
+    assert.equal(await status('sh2'), 'approved');
+    assert.equal((await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name IN ('Shorty', 'Clippy')`)).rows[0].n, 0);
+  } finally {
+    fake.close();
+  }
+});

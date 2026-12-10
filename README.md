@@ -58,6 +58,16 @@ New videos whose emcee names are read go live automatically when they're collect
 - To go back to reviewing everything by hand, set `AUTO_APPROVE=false` in `.env` (and as an Actions secret or variable for the scheduled job).
 - Videos already waiting in **To approve** from before: use **Approve all** once.
 
+## YouTube Shorts
+
+Videos of 3 minutes or less (YouTube's Shorts limit), or titled with #shorts, are never treated as battles. The collector stores each video's length. To measure your existing videos and take Shorts off the site:
+
+```bash
+npm run migrate                # once, adds the video length column
+npm run remove-shorts          # measures videos, then shows what it would remove
+npm run remove-shorts -- --yes # removes them
+```
+
 ## Sound Check and beatbox videos
 
 Titles with "Sound Check" (also "Soundcheck", "Sound-check") or "beatbox" are never treated as battles, even with "vs" in them. To take any you already approved off the site:

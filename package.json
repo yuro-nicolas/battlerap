@@ -14,6 +14,7 @@
     "reparse": "node scripts/reparse.js",
     "remove-non-battles": "node scripts/remove-non-battles.js",
     "fix-approved": "node scripts/fix-approved.js",
+    "remove-shorts": "node scripts/remove-shorts.js",
     "build": "npm --prefix web install --include=dev && npm --prefix web run build",
     "start": "node server/index.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",

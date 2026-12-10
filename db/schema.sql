@@ -203,3 +203,6 @@ ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS winner SMALLINT;
 ALTER TABLE tournament_matches ADD COLUMN IF NOT EXISTS battle_id INT REFERENCES battles(id) ON DELETE SET NULL;
 ALTER TABLE tournament_matches DROP CONSTRAINT IF EXISTS tournament_matches_winner_check;
 ALTER TABLE tournament_matches ADD CONSTRAINT tournament_matches_winner_check CHECK (winner IN (1, 2));
+
+-- Video length, used to keep YouTube Shorts (3 minutes or less) out of the archive.
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS duration_seconds INT;

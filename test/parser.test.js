@@ -124,3 +124,16 @@ test('an "@ event" ending is not part of the second name', () => {
   assert.deepEqual(parseTitle('FlipTop - Alpha vs Bravo @Isabuhay').sides, [['Alpha'], ['Bravo']]);
   assert.deepEqual(parseTitle('FlipTop - Alpha vs Bravo@Ahon 9').sides, [['Alpha'], ['Bravo']]);
 });
+
+test('YouTube Shorts are recognized by length or #shorts', async () => {
+  const { isShort } = await import('../src/parser.js');
+  const { parseDuration } = await import('../src/youtube.js');
+  assert.equal(parseDuration('PT59S'), 59);
+  assert.equal(parseDuration('PT2M30S'), 150);
+  assert.equal(parseDuration('PT1H2M3S'), 3723);
+  assert.equal(isShort({ durationSeconds: 45, title: 'FlipTop - A vs B' }), true);
+  assert.equal(isShort({ durationSeconds: 180, title: 'A vs B' }), true); // Shorts can be up to 3 minutes
+  assert.equal(isShort({ durationSeconds: 1500, title: 'FlipTop - A vs B' }), false);
+  assert.equal(isShort({ durationSeconds: null, title: 'A vs B bars #shorts' }), true);
+  assert.equal(isShort({ durationSeconds: null, title: 'FlipTop - A vs B' }), false); // unknown length: not a Short
+});

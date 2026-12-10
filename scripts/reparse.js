@@ -1,11 +1,11 @@
 // Re-runs the parser on videos you haven't approved or rejected yet.
 // Use it after the parser or a source's title pattern changes. Costs no YouTube quota.
 import { pool, query } from '../src/db.js';
-import { parseTitle, normalizeAlias } from '../src/parser.js';
+import { parseTitle, normalizeAlias, isShort } from '../src/parser.js';
 
 try {
   const { rows } = await query(
-    `SELECT v.id, v.title, v.parse_status, s.title_pattern
+    `SELECT v.id, v.title, v.parse_status, v.duration_seconds, s.title_pattern
      FROM videos v LEFT JOIN sources s ON s.id = v.source_id
      WHERE v.parse_status IN ('parsed', 'needs_review', 'not_battle')`,
   );
@@ -13,7 +13,7 @@ try {
   const aliases = new Map(aliasRows.map((r) => [r.normalized_alias, r.emcee_id]));
 
   const updates = rows.map((v) => {
-    const r = parseTitle(v.title, v.title_pattern);
+    const r = isShort({ durationSeconds: v.duration_seconds, title: v.title }) ? { status: 'not_battle' } : parseTitle(v.title, v.title_pattern);
     if (!r) return { id: v.id, parse_status: 'needs_review', parsed_json: null };
     if (r.status === 'not_battle') return { id: v.id, parse_status: 'not_battle', parsed_json: null };
     const sides = r.sides.map((side) => side.map((name) => ({ name, emceeId: aliases.get(normalizeAlias(name)) ?? null })));

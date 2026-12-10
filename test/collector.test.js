@@ -41,6 +41,7 @@ before(async () => {
           id,
           snippet: { title: titleFor(id), description: '', publishedAt: '2026-01-01T00:00:00Z', thumbnails: { high: { url: `https://i.ytimg.com/${id}.jpg` } } },
           statistics: { viewCount: '1000' },
+          contentDetails: { duration: id === 'vid133' ? 'PT45S' : 'PT22M10S' },
         })),
       };
     } else {
@@ -130,6 +131,20 @@ test('with auto-approve on, readable new videos go live and the rest stay hidden
     // Earlier parsed videos (not from this run) are left alone.
     const old = await db.query(`SELECT parse_status FROM videos WHERE youtube_video_id = 'vid001'`);
     assert.equal(old.rows[0].parse_status, 'parsed');
+  } finally {
+    process.env.AUTO_APPROVE = 'false';
+  }
+});
+
+test('Shorts are filed as not battles, even with a battle title', { skip }, async () => {
+  process.env.AUTO_APPROVE = 'true';
+  try {
+    uploads = ['vid133', ...uploads]; // 133: battle-style title, 45 seconds long
+    const { results } = await collector.runCollector();
+    assert.equal(results[0].newVideos, 1);
+    assert.equal(results[0].approved, 0);
+    const { rows } = await db.query(`SELECT parse_status, duration_seconds FROM videos WHERE youtube_video_id = 'vid133'`);
+    assert.deepEqual(rows[0], { parse_status: 'not_battle', duration_seconds: 45 });
   } finally {
     process.env.AUTO_APPROVE = 'false';
   }
