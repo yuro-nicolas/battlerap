@@ -108,3 +108,13 @@ test('more real non-battle titles across leagues', () => {
     'FlipTop - 1 on 1 on 1 (3-way) Beatbox Battle',
   ]) assert.deepEqual(parseTitle(t), { status: 'not_battle' }, t);
 });
+
+test('Sound Check videos are never battles, even with "vs" in the title', () => {
+  for (const t of [
+    'FlipTop Sound Check - Alpha vs Bravo',
+    'FlipTop Soundcheck: Alpha vs Bravo | Ahon 16',
+    'Sound-check - Alpha vs Bravo',
+    'FlipTop Sound Check - Pakusganay 9 | Presented by: The Tent @ Azuela Cove, Metro Davao',
+  ]) assert.deepEqual(parseTitle(t), { status: 'not_battle' }, t);
+  assert.equal(parseTitle('FlipTop - Soundwave vs Checkmate').status, 'parsed'); // names that merely contain the words
+});

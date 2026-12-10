@@ -50,6 +50,15 @@ Each video lands in `videos` with a `parse_status`:
 | `needs_review` | Title couldn't be read. Fill it in by hand |
 | `not_battle` | Looks like a trailer, highlights or promo |
 
+## Sound Check and beatbox videos
+
+Titles with "Sound Check" (also "Soundcheck", "Sound-check") or "beatbox" are never treated as battles, even with "vs" in them. To take any you already approved off the site:
+
+```bash
+npm run remove-non-battles          # shows what it would remove
+npm run remove-non-battles -- --yes # removes them
+```
+
 ## Re-run the parser
 
 After the parser or a league's title pattern changes, re-read every video you haven't approved or rejected yet:

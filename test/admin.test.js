@@ -301,3 +301,20 @@ test('no login needed on this computer while no admin password is set, never in 
   assert.equal((await api('GET', '/api/admin/videos/counts')).status, 401); // password set again: login needed
   cookie = savedCookie;
 });
+
+test('remove-non-battles takes approved Sound Check videos off the site', { skip }, async () => {
+  const { rows } = await db.query(
+    `INSERT INTO videos (youtube_video_id, source_id, title, published_at, parse_status, parsed_json)
+     VALUES ('sc1', 1, 'FlipTop Sound Check - Soundy vs Checky', '2026-05-01', 'parsed', $1) RETURNING id`,
+    [{ format: '1v1', sides: [[{ name: 'Soundy' }], [{ name: 'Checky' }]] }],
+  );
+  assert.equal((await api('POST', `/api/admin/videos/${rows[0].id}/approve`)).status, 200);
+  const { execFileSync } = await import('node:child_process');
+  const run = (args) => execFileSync(process.execPath, ['scripts/remove-non-battles.js', ...args], { env: { ...process.env, DATABASE_URL: DB }, encoding: 'utf8' });
+  assert.match(run([]), /would be taken off the site/); // dry run changes nothing
+  assert.equal((await db.query(`SELECT parse_status FROM videos WHERE id = $1`, [rows[0].id])).rows[0].parse_status, 'approved');
+  assert.match(run(['--yes']), /Removed 1/);
+  assert.equal((await db.query(`SELECT parse_status FROM videos WHERE id = $1`, [rows[0].id])).rows[0].parse_status, 'not_battle');
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM battles WHERE video_id = $1`, [rows[0].id])).rows[0].n, 0);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name IN ('Soundy', 'Checky')`)).rows[0].n, 0);
+});
