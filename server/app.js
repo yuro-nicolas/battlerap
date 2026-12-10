@@ -1,10 +1,11 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authRouter, requireAdmin } from './auth.js';
 import { adminRouter } from './admin.js';
 import { publicRouter } from './public.js';
+import { metaFor, renderHtml } from './meta.js';
 
 export function createApp() {
   const app = express();
@@ -27,8 +28,13 @@ export function createApp() {
     app.use(express.static(dist, { index: false, maxAge: '1h', setHeaders: (res, path) => {
       if (/[\\/]assets[\\/]/.test(path)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } }));
-    // Any other address is a page of the site: let the browser app handle it.
-    app.get(/^(?!\/api\/).*/, (req, res) => res.sendFile('index.html', { root: dist }));
+    // Any other address is a page of the site: send the app, with that page's link-preview tags filled in.
+    const template = readFileSync(`${dist}/index.html`, 'utf8');
+    app.get(/^(?!\/api\/).*/, async (req, res) => {
+      const origin = process.env.PUBLIC_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+      const meta = await metaFor(req.path, origin);
+      res.set('Cache-Control', 'no-cache').type('html').send(renderHtml(template, meta, `${origin}${req.path}`));
+    });
   }
 
   // Express 5 forwards errors thrown in async handlers here.

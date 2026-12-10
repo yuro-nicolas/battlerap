@@ -201,3 +201,34 @@ test('emcee sorts can be reversed with dir=asc|desc', { skip }, async () => {
   const fewest = (await get('/api/public/emcees?sort=battles&dir=asc')).body.items;
   assert.equal(fewest[0].battles, 1);
 });
+
+test('link previews: each page gets its own title, description and picture', { skip }, async () => {
+  const { metaFor, renderHtml } = await import('../server/meta.js');
+  const origin = 'https://battlerap.example';
+  const battleId = (await get('/api/public/battles?q=saint')).body.items[0].id;
+
+  const battle = await metaFor(`/battles/${battleId}`, origin);
+  assert.equal(battle.title, 'Lhipkram vs Saint Ice');
+  assert.match(battle.description, /^FlipTop, Mar 11, 2025\./);
+  assert.equal(battle.image, 'https://i.ytimg.com/vi/yt1/hqdefault.jpg');
+
+  const emcee = await metaFor('/emcees/lhipkram', origin);
+  assert.equal(emcee.title, 'Lhipkram');
+  assert.match(emcee.description, /^3 battles in FlipTop and Motus Battle League, 2024 to 2026\./);
+
+  const league = await metaFor('/leagues/fliptop', origin);
+  assert.equal(league.title, 'FlipTop');
+
+  const missing = await metaFor('/emcees/nobody-at-all', origin);
+  assert.equal(missing.title, 'Battlerap: Philippine battle rap archive');
+
+  const template = '<html><head><meta name="description" content="x" /><title>Battlerap</title></head><body></body></html>';
+  const html = renderHtml(template, { ...battle, title: 'A "quoted" <name>' }, `${origin}/battles/${battleId}`);
+  assert.match(html, /<title>A &quot;quoted&quot; &lt;name&gt; \| Battlerap<\/title>/);
+  assert.match(html, /<meta property="og:image" content="https:\/\/i\.ytimg\.com\/vi\/yt1\/hqdefault\.jpg" \/>/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/battlerap\.example\/battles\/\d+" \/>/);
+  assert.doesNotMatch(html, /<name>/); // escaped
+  const home = renderHtml(template, await metaFor('/', origin), `${origin}/`);
+  assert.match(home, /og:image" content="https:\/\/battlerap\.example\/og\.png"/); // site share image
+  assert.match(home, /og:image:width" content="1200"/);
+});

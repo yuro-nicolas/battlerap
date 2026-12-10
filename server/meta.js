@@ -1,0 +1,175 @@
+// Link previews: Facebook, Messenger, Discord and others read a page's <meta> tags without running
+// its JavaScript. So for each page the server fills in the title, description and picture itself.
+import { query } from '../src/db.js';
+
+const SITE = 'Battlerap';
+const DEFAULT = {
+  title: 'Battlerap: Philippine battle rap archive',
+  description: "Every Philippine battle rap battle in one place: FlipTop, Motus, Sunugan and more. Look up any emcee's full battle history.",
+  image: null,
+  type: 'website',
+};
+
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }) : '');
+const year = (d) => (d ? new Date(d).toLocaleDateString('en-PH', { year: 'numeric', timeZone: 'Asia/Manila' }) : '');
+const ytThumb = (id, fallback) => (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : fallback || null);
+const list = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+const firstSentence = (text) => {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^(.{40,220}?[.!?])(\s|$)/);
+  return m ? m[1] : t.slice(0, 200);
+};
+
+const SIDES = `(
+  SELECT array_agg(names ORDER BY side) FROM (
+    SELECT bp.side, string_agg(e.display_name, ' & ' ORDER BY e.display_name) AS names
+    FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id
+    WHERE bp.battle_id = b.id GROUP BY bp.side) s)`;
+
+async function battleMeta(id) {
+  if (!/^\d+$/.test(id)) return null;
+  const { rows } = await query(
+    `SELECT ${SIDES} AS sides, b.battle_date, l.name AS league, v.youtube_video_id, v.thumbnail_url
+     FROM battles b LEFT JOIN leagues l ON l.id = b.league_id LEFT JOIN videos v ON v.id = b.video_id
+     WHERE b.id = $1 AND b.status = 'published'`,
+    [Number(id)],
+  );
+  const b = rows[0];
+  if (!b?.sides?.length) return null;
+  const matchup = b.sides.join(' vs ');
+  const where = [b.league, fmtDate(b.battle_date)].filter(Boolean).join(', ');
+  return {
+    title: matchup,
+    description: `${where ? `${where}. ` : ''}Watch the battle and see each emcee's full battle history on Battlerap.`,
+    image: ytThumb(b.youtube_video_id, b.thumbnail_url),
+    type: 'video.other',
+  };
+}
+
+async function emceeMeta(slug) {
+  const { rows } = await query(
+    `SELECT e.display_name AS name,
+            count(*)::int AS battles,
+            array_agg(DISTINCT l.name) FILTER (WHERE l.name IS NOT NULL) AS leagues,
+            min(b.battle_date) AS first, max(b.battle_date) AS last,
+            (SELECT v.youtube_video_id FROM battle_participants tp
+               JOIN battles tb ON tb.id = tp.battle_id AND tb.status = 'published'
+               JOIN videos v ON v.id = tb.video_id
+             WHERE tp.emcee_id = e.id ORDER BY tb.battle_date DESC NULLS LAST LIMIT 1) AS cover
+     FROM emcees e
+     JOIN battle_participants bp ON bp.emcee_id = e.id
+     JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+     LEFT JOIN leagues l ON l.id = b.league_id
+     WHERE e.slug = $1 GROUP BY e.id`,
+    [slug],
+  );
+  const e = rows[0];
+  if (!e) return null;
+  const span = e.first && year(e.first) !== year(e.last) ? `, ${year(e.first)} to ${year(e.last)}` : e.first ? `, ${year(e.first)}` : '';
+  const where = e.leagues?.length ? ` in ${list(e.leagues)}` : '';
+  return {
+    title: e.name,
+    description: `${e.battles} ${e.battles === 1 ? 'battle' : 'battles'}${where}${span}. See ${e.name}'s full battle history on Battlerap.`,
+    image: ytThumb(e.cover),
+    type: 'profile',
+  };
+}
+
+async function leagueMeta(slug, origin) {
+  const { rows } = await query(
+    `SELECT l.name, l.description, l.banner_url, count(b.id)::int AS battles,
+            (SELECT v.youtube_video_id FROM battles tb JOIN videos v ON v.id = tb.video_id
+             WHERE tb.league_id = l.id AND tb.status = 'published' ORDER BY tb.battle_date DESC NULLS LAST LIMIT 1) AS cover
+     FROM leagues l LEFT JOIN battles b ON b.league_id = l.id AND b.status = 'published'
+     WHERE l.slug = $1 GROUP BY l.id`,
+    [slug],
+  );
+  const l = rows[0];
+  if (!l) return null;
+  const banner = l.banner_url ? (l.banner_url.startsWith('/') ? `${origin}${l.banner_url}` : l.banner_url) : null;
+  return {
+    title: l.name,
+    description: l.description ? firstSentence(l.description) : `${l.battles} ${l.name} battles, champions and tournament brackets on Battlerap.`,
+    image: banner || ytThumb(l.cover),
+    type: 'website',
+  };
+}
+
+async function tournamentMeta(slug) {
+  const { rows } = await query(
+    `SELECT t.name, t.event, t.year, t.status, l.name AS league,
+            (SELECT CASE m.winner WHEN 1 THEN m.side_a WHEN 2 THEN m.side_b END
+             FROM tournament_matches m WHERE m.tournament_id = t.id AND m.round = 1 AND m.position = 0) AS final_winner,
+            (SELECT c.champion_name FROM league_champions c
+             WHERE c.league_id = t.league_id AND c.series = t.series AND c.year = t.year
+             ORDER BY (coalesce(c.event, '') = coalesce(t.event, '')) DESC LIMIT 1) AS listed_champion,
+            (SELECT v.youtube_video_id FROM tournament_matches m
+               JOIN battles b ON b.league_id = t.league_id AND b.status = 'published'
+               JOIN videos v ON v.id = b.video_id
+             WHERE m.tournament_id = t.id AND m.round = 1
+               AND extract(year FROM b.battle_date) BETWEEN t.year - 1 AND t.year + 1
+               AND b.title ILIKE '%' || split_part(coalesce(m.side_a, ''), ' & ', 1) || '%'
+               AND b.title ILIKE '%' || split_part(coalesce(m.side_b, ''), ' & ', 1) || '%'
+             LIMIT 1) AS final_video
+     FROM tournaments t JOIN leagues l ON l.id = t.league_id WHERE t.slug = $1`,
+    [slug],
+  );
+  const t = rows[0];
+  if (!t) return null;
+  const name = t.event || `${t.name} ${t.year}`;
+  const champion = t.final_winner || t.listed_champion;
+  const status = t.status === 'ongoing' ? 'Ongoing. ' : champion ? `Champion: ${champion}. ` : '';
+  return {
+    title: name,
+    description: `${status}The full ${t.league} bracket, with every battle, on Battlerap.`,
+    image: ytThumb(t.final_video),
+    type: 'website',
+  };
+}
+
+/** Preview details for a page address, or the site defaults. Never throws. */
+export async function metaFor(path, origin) {
+  try {
+    let m;
+    if ((m = path.match(/^\/battles\/([^/?#]+)\/?$/))) return (await battleMeta(m[1])) ?? DEFAULT;
+    if ((m = path.match(/^\/emcees\/([^/?#]+)\/?$/))) return (await emceeMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
+    if ((m = path.match(/^\/leagues\/([^/?#]+)\/?$/))) return (await leagueMeta(decodeURIComponent(m[1]), origin)) ?? DEFAULT;
+    if ((m = path.match(/^\/tournaments\/([^/?#]+)\/?$/))) return (await tournamentMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
+    if (path === '/battles') return { ...DEFAULT, title: 'Battles', description: 'Every Philippine battle rap battle on record, by league, year and emcee.' };
+    if (path === '/emcees') return { ...DEFAULT, title: 'Emcees', description: 'Every emcee in Philippine battle rap, sorted by battles, views or name.' };
+    if (path === '/leagues') return { ...DEFAULT, title: 'Leagues', description: 'Philippine battle rap leagues: FlipTop, Motus, Sunugan and more, with their champions.' };
+  } catch (err) {
+    console.error('Link preview lookup failed:', err.message);
+  }
+  return DEFAULT;
+}
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Puts the page's title, description and preview tags into the built index.html. */
+export function renderHtml(template, meta, url) {
+  const title = meta === DEFAULT || meta.title === DEFAULT.title ? DEFAULT.title : `${meta.title} | ${SITE}`;
+  // Pages without their own picture use the site's share image (web/public/og.png).
+  const own = Boolean(meta.image);
+  const image = meta.image || `${new URL(url).origin}/og.png`;
+  const [w, h] = own ? [480, 360] : [1200, 630];
+  const tags = [
+    `<meta property="og:site_name" content="${SITE}" />`,
+    `<meta property="og:type" content="${esc(meta.type)}" />`,
+    `<meta property="og:title" content="${esc(meta.title)}" />`,
+    `<meta property="og:description" content="${esc(meta.description)}" />`,
+    `<meta property="og:url" content="${esc(url)}" />`,
+    `<link rel="canonical" href="${esc(url)}" />`,
+    `<meta property="og:image" content="${esc(image)}" />`,
+    `<meta property="og:image:width" content="${w}" />`,
+    `<meta property="og:image:height" content="${h}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${esc(meta.title)}" />`,
+    `<meta name="twitter:description" content="${esc(meta.description)}" />`,
+    `<meta name="twitter:image" content="${esc(image)}" />`,
+  ].filter(Boolean).join('\n    ');
+  return template
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`)
+    .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${esc(meta.description)}" />`)
+    .replace('</head>', `    ${tags}\n  </head>`);
+}
