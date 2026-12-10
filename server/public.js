@@ -28,6 +28,25 @@ const BATTLE_FROM = `
   LEFT JOIN videos v ON v.id = b.video_id
   LEFT JOIN leagues l ON l.id = b.league_id`;
 
+// Views gained a day over the last week, from the daily view history. Battles too new to have
+// two days of history use their average views a day since upload (last 60 days only).
+const TRENDING = `
+  WITH win AS (
+    SELECT video_id,
+           (array_agg(view_count ORDER BY day DESC))[1] - (array_agg(view_count ORDER BY day))[1] AS gained,
+           max(day) - min(day) AS days
+    FROM video_view_history WHERE day >= current_date - 8 GROUP BY video_id
+  )
+  SELECT * FROM (
+    SELECT ${BATTLE_FIELDS},
+           round(CASE WHEN w.days >= 1 THEN w.gained::numeric / w.days
+                      ELSE v.view_count / greatest(1, extract(epoch FROM now() - v.published_at) / 86400)::numeric END)::int AS views_per_day
+    ${BATTLE_FROM} LEFT JOIN win w ON w.video_id = v.id
+    WHERE b.status = 'published'
+      AND (w.days >= 1 OR (v.view_count IS NOT NULL AND v.published_at > now() - interval '60 days'))
+  ) t WHERE views_per_day > 0
+  ORDER BY views_per_day DESC, id DESC LIMIT 12`;
+
 // Thumbnail of emcee `e`'s most recent battle, used as their card image.
 const EMCEE_THUMB = `(
   SELECT jsonb_build_object('thumbnail_url', v.thumbnail_url, 'youtube_video_id', v.youtube_video_id)
@@ -80,7 +99,7 @@ export function publicRouter() {
   r.use(publicSubmissionsRouter());
 
   r.get('/home', async (req, res) => {
-    const [stats, latest, top, leagues, rows] = await Promise.all([
+    const [stats, latest, top, leagues, rows, trending] = await Promise.all([
       query(`SELECT
                (SELECT count(*)::int FROM battles WHERE status = 'published') AS battles,
                (SELECT count(DISTINCT bp.emcee_id)::int FROM battle_participants bp
@@ -102,12 +121,13 @@ export function publicRouter() {
                       row_number() OVER (PARTITION BY b.league_id ORDER BY b.battle_date DESC NULLS LAST, b.id DESC) AS rn
                ${BATTLE_FROM} WHERE b.status = 'published' AND b.league_id IS NOT NULL
              ) x WHERE rn <= 16 ORDER BY league_slug, rn`),
+      query(TRENDING),
     ]);
     const byLeague = leagues.rows.map((l) => ({
       ...l,
       items: rows.rows.filter((b) => b.league_slug === l.slug).map(({ rn, ...b }) => b),
     }));
-    res.json({ stats: stats.rows[0], latest: latest.rows, topEmcees: top.rows, leagues: leagues.rows, leagueRows: byLeague });
+    res.json({ stats: stats.rows[0], latest: latest.rows, trending: trending.rows, topEmcees: top.rows, leagues: leagues.rows, leagueRows: byLeague });
   });
 
   r.get('/battles', async (req, res) => {
@@ -134,7 +154,7 @@ export function publicRouter() {
       query(
         `SELECT ${BATTLE_FIELDS}, count(*) OVER()::int AS total ${BATTLE_FROM}
          WHERE ${where.join(' AND ')}
-         ORDER BY b.battle_date DESC NULLS LAST, b.id DESC
+         ORDER BY ${req.query.sort === 'views' ? 'v.view_count DESC NULLS LAST, ' : ''}b.battle_date DESC NULLS LAST, b.id DESC
          LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params,
       ),
@@ -498,31 +518,113 @@ export function publicRouter() {
     });
   });
 
+  // Matches names anywhere, then close spellings ("lhipkrm" finds Lhipkram) through trigram similarity.
   r.get('/search', async (req, res) => {
-    const q = String(req.query.q ?? '').trim();
-    if (q.length < 2) return res.json({ emcees: [], battles: [] });
-    const like = `%${q}%`;
-    const [emcees, battles] = await Promise.all([
-      query(
-        `SELECT e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles, ${EMCEE_THUMB}
-         FROM emcees e
-         JOIN battle_participants bp ON bp.emcee_id = e.id
-         JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
-         WHERE EXISTS (SELECT 1 FROM emcee_aliases a WHERE a.emcee_id = e.id AND a.alias ILIKE $1)
-         GROUP BY e.id
-         ORDER BY (lower(e.display_name) = lower($2)) DESC, battles DESC LIMIT 8`,
-        [like, q],
-      ),
-      query(
-        `SELECT ${BATTLE_FIELDS} ${BATTLE_FROM}
-         WHERE b.status = 'published' AND (b.title ILIKE $1 OR EXISTS (
-           SELECT 1 FROM battle_participants bp JOIN emcee_aliases a ON a.emcee_id = bp.emcee_id
-           WHERE bp.battle_id = b.id AND a.alias ILIKE $1))
-         ORDER BY b.battle_date DESC NULLS LAST LIMIT 12`,
-        [like],
-      ),
-    ]);
-    res.json({ emcees: emcees.rows, battles: battles.rows });
+    const q = String(req.query.q ?? '').trim().slice(0, 80);
+    if (q.length < 2) return res.json({ emcees: [], battles: [], fuzzy: false });
+    const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    const norm = normalizeAlias(q);
+    const emcees = await query(
+      `WITH m AS (
+         SELECT a.emcee_id,
+                max(CASE WHEN a.normalized_alias = $2 THEN 4
+                         WHEN $2 <> '' AND a.normalized_alias LIKE $2 || '%' THEN 3
+                         WHEN a.alias ILIKE $1 THEN 2
+                         ELSE similarity(a.normalized_alias, $2) END) AS score
+         FROM emcee_aliases a
+         WHERE a.alias ILIKE $1 OR ($2 <> '' AND (a.normalized_alias LIKE '%' || $2 || '%' OR a.normalized_alias % $2))
+         GROUP BY a.emcee_id
+       )
+       SELECT e.id, e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles, m.score >= 2 AS direct, ${EMCEE_THUMB}
+       FROM m JOIN emcees e ON e.id = m.emcee_id
+       JOIN battle_participants bp ON bp.emcee_id = e.id
+       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+       GROUP BY e.id, m.score
+       ORDER BY m.score DESC, battles DESC LIMIT 8`,
+      [like, norm],
+    );
+    const direct = emcees.rows.filter((e) => e.direct);
+    // Without a direct name match, show the battles of the closest names instead.
+    const ids = (direct.length ? direct : emcees.rows.slice(0, 3)).map((e) => e.id);
+    const battles = await query(
+      `SELECT ${BATTLE_FIELDS} ${BATTLE_FROM}
+       WHERE b.status = 'published' AND (b.title ILIKE $1 OR EXISTS (
+         SELECT 1 FROM battle_participants bp WHERE bp.battle_id = b.id AND bp.emcee_id = ANY($2)))
+       ORDER BY b.battle_date DESC NULLS LAST, b.id DESC LIMIT 12`,
+      [like, ids],
+    );
+    res.json({
+      emcees: emcees.rows.map(({ id, direct: d, ...e }) => e),
+      battles: battles.rows,
+      fuzzy: !direct.length && emcees.rows.length > 0,
+    });
+  });
+
+  // Two emcees side by side: their numbers, their battles against each other, and opponents they share.
+  r.get('/compare', async (req, res) => {
+    const slugs = [req.query.a, req.query.b].map((v) => String(v ?? ''));
+    if (!slugs[0] || !slugs[1] || slugs[0] === slugs[1]) throw new HttpError(400, 'Pick two different emcees');
+    const people = await Promise.all(slugs.map(async (slug) => {
+      const { rows } = await query(`SELECT e.id, e.display_name AS name, e.slug, ${EMCEE_THUMB} FROM emcees e WHERE e.slug = $1`, [slug]);
+      if (!rows.length) throw new HttpError(404, 'Emcee not found');
+      const battles = (await query(
+        `SELECT ${BATTLE_FIELDS}, me.side AS my_side ${BATTLE_FROM}
+         JOIN battle_participants me ON me.battle_id = b.id AND me.emcee_id = $1
+         WHERE b.status = 'published' ORDER BY b.battle_date DESC NULLS LAST, b.id DESC`, [rows[0].id])).rows;
+      if (!battles.length) throw new HttpError(404, 'Emcee not found');
+      for (const b of battles) b.result = b.winner_side ? (b.winner_side === b.my_side ? 'W' : 'L') : null;
+      const counted = battles.filter((b) => b.result && b.format === '1v1');
+      const wins = counted.filter((b) => b.result === 'W').length;
+      const dated = battles.filter((b) => b.battle_date).map((b) => b.battle_date);
+      const leagues = [...new Map(battles.filter((b) => b.league).map((b) => [b.league_slug, { name: b.league, slug: b.league_slug }])).values()];
+      return {
+        ...rows[0],
+        battles,
+        stats: {
+          battles: battles.length,
+          views: battles.reduce((sum, b) => sum + Number(b.view_count ?? 0), 0),
+          record: counted.length ? { wins, losses: counted.length - wins } : null,
+          first: dated.at(-1) ?? null,
+          last: dated[0] ?? null,
+          leagues,
+        },
+      };
+    }));
+    const [a, b] = people;
+
+    const sideOf = (battle, slug) => battle.sides.find((s) => s.members.some((m) => m.slug === slug));
+    const meetings = a.battles.filter((x) => {
+      const mine = sideOf(x, a.slug);
+      const theirs = sideOf(x, b.slug);
+      return theirs && mine !== theirs;
+    });
+    const teammates = a.battles.filter((x) => sideOf(x, b.slug) === sideOf(x, a.slug)).length;
+
+    // Opponents each has faced, keyed by slug: [{ battle id, result, date }].
+    const opponentsOf = (p) => {
+      const map = new Map();
+      for (const x of p.battles) {
+        const mine = sideOf(x, p.slug);
+        for (const s of x.sides) {
+          if (s === mine) continue;
+          for (const m of s.members) {
+            if (m.slug === a.slug || m.slug === b.slug) continue;
+            if (!map.has(m.slug)) map.set(m.slug, { name: m.name, slug: m.slug, battles: [] });
+            map.get(m.slug).battles.push({ id: x.id, result: x.format === '1v1' ? x.result : null, date: x.battle_date });
+          }
+        }
+      }
+      return map;
+    };
+    const oa = opponentsOf(a);
+    const ob = opponentsOf(b);
+    const common = [...oa.keys()].filter((k) => ob.has(k))
+      .map((k) => ({ name: oa.get(k).name, slug: k, a: oa.get(k).battles, b: ob.get(k).battles }))
+      .sort((x, y) => (y.a.length + y.b.length) - (x.a.length + x.b.length) || x.name.localeCompare(y.name))
+      .slice(0, 20);
+
+    const strip = ({ id, battles, ...p }) => p;
+    res.json({ a: strip(a), b: strip(b), meetings, teammates, common });
   });
 
   return r;

@@ -42,6 +42,9 @@ export default function Battle() {
             </p>
           )}
           <p className="fix-links">
+            {b.sides.length === 2 && b.sides.every((s) => s.members.length === 1) && (
+              <Link to={`/compare?a=${b.sides[0].members[0].slug}&b=${b.sides[1].members[0].slug}`}>Head to head</Link>
+            )}
             {!b.winner_side && b.sides.length >= 2 && <Link to={`/submit?type=result&battle=${b.id}`}>Know who won?</Link>}
             <Link to={`/submit?type=other&battle=${b.id}`}>Report a problem</Link>
           </p>

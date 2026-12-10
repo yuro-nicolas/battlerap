@@ -196,6 +196,13 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Discovery
+
+- **Head to head** (/compare): two emcees side by side (battles, 1v1 record, win rate, views, years, leagues), every time they met, and the opponents they both faced with each one's results. Linked from emcee pages ("Compare with another emcee") and one-on-one battle pages ("Head to head").
+- **Trending this week** on the home page: battles ranked by views gained a day over the last week. The collector saves each video's view count once a day (`video_view_history`) and checks battles from the last 45 days daily; older ones weekly. Brand-new battles without two days of history use their average views a day since upload.
+- **Most viewed** order on the Battles page.
+- **Typo-tolerant search**: close spellings still find the emcee ("lhipkrm" finds Lhipkram) using Postgres trigram matching, with a "Did you mean" heading.
+
 ## Submissions from visitors
 
 Visitors can send things without an account:

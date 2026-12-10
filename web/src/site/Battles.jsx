@@ -8,7 +8,8 @@ export default function Battles() {
   const league = params.get('league') || '';
   const yr = params.get('year') || '';
   const q = params.get('q') || '';
-  const qs = new URLSearchParams({ page, ...(league && { league }), ...(yr && { year: yr }), ...(q && { q }) });
+  const sort = params.get('sort') === 'views' ? 'views' : '';
+  const qs = new URLSearchParams({ page, ...(league && { league }), ...(yr && { year: yr }), ...(q && { q }), ...(sort && { sort }) });
   const state = useApi(`/battles?${qs}`);
   const leagues = useApi('/leagues');
 
@@ -35,6 +36,10 @@ export default function Battles() {
           options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
         />
         <div className="filter-row">
+          <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Order">
+            <option value="">Newest first</option>
+            <option value="views">Most viewed</option>
+          </select>
           <select value={yr} onChange={(e) => set('year', e.target.value)} aria-label="Year">
             <option value="">Any year</option>
             {(d?.years || []).map((y) => <option key={y} value={y}>{y}</option>)}

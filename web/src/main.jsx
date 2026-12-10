@@ -12,6 +12,7 @@ import Leagues from './site/Leagues.jsx';
 import League from './site/League.jsx';
 import Search from './site/Search.jsx';
 import Submit from './site/Submit.jsx';
+import Compare from './site/Compare.jsx';
 import Tournament from './site/Tournament.jsx';
 import NotFound from './site/NotFound.jsx';
 
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="tournaments/:slug" element={<Tournament />} />
           <Route path="search" element={<Search />} />
           <Route path="submit" element={<Submit />} />
+          <Route path="compare" element={<Compare />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

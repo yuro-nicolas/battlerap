@@ -89,7 +89,7 @@ export function BigMatchup({ battle, linked = true, as: Tag = 'h1', size = 'xl' 
 }
 
 /** Thumbnail card for a battle. `focus` (an emcee slug) turns the title into "vs Opponent". */
-export function BattleCard({ battle, focus, showLeague = true }) {
+export function BattleCard({ battle, focus, showLeague = true, note = null }) {
   let title;
   if (focus) {
     const mine = battle.sides.find((s) => s.members.some((m) => m.slug === focus));
@@ -111,7 +111,7 @@ export function BattleCard({ battle, focus, showLeague = true }) {
       </span>
       <span className="card-title">{title}</span>
       <span className="card-meta">
-        {showLeague && battle.league && <span>{battle.league}</span>}
+        {note ? <span className="card-note">{note}</span> : showLeague && battle.league && <span>{battle.league}</span>}
         <span>{fmtDate(battle.battle_date)}</span>
       </span>
     </Link>

@@ -206,3 +206,11 @@ ALTER TABLE tournament_matches ADD CONSTRAINT tournament_matches_winner_check CH
 
 -- Video length, used to keep YouTube Shorts (3 minutes or less) out of the archive.
 ALTER TABLE videos ADD COLUMN IF NOT EXISTS duration_seconds INT;
+
+-- Daily view counts, so "trending" can measure views gained recently.
+CREATE TABLE IF NOT EXISTS video_view_history (
+  video_id    INT NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  day         DATE NOT NULL,
+  view_count  BIGINT NOT NULL,
+  PRIMARY KEY (video_id, day)
+);

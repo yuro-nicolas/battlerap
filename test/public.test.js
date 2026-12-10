@@ -98,7 +98,44 @@ test('search finds emcees and battles but never unapproved videos', { skip }, as
   assert.equal(body.emcees[0].slug, 'lhipkram');
   assert.equal(body.battles.length, 3);
   const secret = await get('/api/public/search?q=secret');
-  assert.deepEqual(secret.body, { emcees: [], battles: [] });
+  assert.deepEqual(secret.body, { emcees: [], battles: [], fuzzy: false });
+});
+
+test('search forgives typos and says so', { skip }, async () => {
+  const { body } = await get('/api/public/search?q=lhipkrm');
+  assert.equal(body.fuzzy, true);
+  assert.equal(body.emcees[0].slug, 'lhipkram');
+  assert.ok(body.battles.length > 0, 'shows the closest emcee\'s battles');
+  const exact = (await get('/api/public/search?q=Lhipkram')).body;
+  assert.equal(exact.fuzzy, false);
+  assert.equal((await get('/api/public/search?q=100%25')).status, 200); // % and _ are not wildcards
+});
+
+test('head to head compares two emcees', { skip }, async () => {
+  const { rows } = await db.query(
+    `SELECT a.slug AS a, b.slug AS b FROM battle_participants pa JOIN battle_participants pb ON pb.battle_id = pa.battle_id AND pb.side <> pa.side
+     JOIN emcees a ON a.id = pa.emcee_id JOIN emcees b ON b.id = pb.emcee_id LIMIT 1`);
+  const { status, body } = await get(`/api/public/compare?a=${rows[0].a}&b=${rows[0].b}`);
+  assert.equal(status, 200);
+  assert.ok(body.meetings.length >= 1);
+  assert.ok(body.a.stats.battles >= 1 && body.b.stats.battles >= 1);
+  assert.equal(body.a.battles, undefined, 'full battle lists stay on the server');
+  assert.equal((await get(`/api/public/compare?a=${rows[0].a}&b=${rows[0].a}`)).status, 400);
+  assert.equal((await get(`/api/public/compare?a=${rows[0].a}&b=nobody`)).status, 404);
+});
+
+test('trending ranks battles by views gained this week', { skip }, async () => {
+  const { rows: vids } = await db.query(`SELECT v.id FROM videos v JOIN battles b ON b.video_id = v.id WHERE b.status = 'published' ORDER BY v.id LIMIT 2`);
+  await db.query(`INSERT INTO video_view_history (video_id, day, view_count) VALUES
+    ($1, current_date - 7, 1000), ($1, current_date, 1700), ($2, current_date - 7, 1000), ($2, current_date, 71000)
+    ON CONFLICT (video_id, day) DO UPDATE SET view_count = EXCLUDED.view_count`, [vids[0].id, vids[1].id]);
+  const home = (await get('/api/public/home')).body;
+  const ids = home.trending.map((b) => b.id);
+  const { rows: bs } = await db.query('SELECT id, video_id FROM battles WHERE video_id = ANY($1)', [[vids[0].id, vids[1].id]]);
+  const fast = bs.find((b) => b.video_id === vids[1].id).id;
+  const slow = bs.find((b) => b.video_id === vids[0].id).id;
+  assert.ok(ids.indexOf(fast) < ids.indexOf(slow), 'the faster-growing battle ranks higher');
+  assert.equal(home.trending.find((b) => b.id === fast).views_per_day, 10000);
 });
 
 test('leagues list and league page', { skip }, async () => {

@@ -18,17 +18,18 @@ export default function Search() {
       {d && d.emcees.length === 0 && d.battles.length === 0 && (
         <p className="status">Nothing matches "{q}". Check the spelling, or try part of the name.</p>
       )}
+      {d?.fuzzy && <p className="status">Nothing spelled exactly “{q}”. These are the closest names.</p>}
       {d?.emcees.length > 0 && (
         <section>
-          <h2 className="section-title">Emcees</h2>
+          <h2 className="section-title">{d.fuzzy ? 'Did you mean' : 'Emcees'}</h2>
           <div className="grid emcees">{d.emcees.map((e) => <EmceeCard key={e.slug} emcee={e} />)}</div>
         </section>
       )}
       {d?.battles.length > 0 && (
         <section>
-          <h2 className="section-title">Battles</h2>
+          <h2 className="section-title">{d.fuzzy ? `Battles with ${d.emcees.length === 1 ? d.emcees[0].name : 'these emcees'}` : 'Battles'}</h2>
           <div className="grid">{d.battles.map((b) => <BattleCard key={b.id} battle={b} />)}</div>
-          <Link to={`/battles?q=${encodeURIComponent(q)}`} className="more">All battles matching "{q}"</Link>
+          {!d.fuzzy && <Link to={`/battles?q=${encodeURIComponent(q)}`} className="more">All battles matching "{q}"</Link>}
         </section>
       )}
     </div>

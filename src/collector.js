@@ -67,6 +67,7 @@ async function savePage(videos, source) {
        ON CONFLICT (youtube_video_id) DO NOTHING`,
       [JSON.stringify(records), source.id],
     );
+    await recordViews(records.map((r) => r.youtube_video_id));
   }
   return records.filter((r) => r.parse_status === 'parsed').length;
 }
@@ -120,10 +121,23 @@ export async function collectSource(source, { onProgress = () => {} } = {}) {
 }
 
 /** Refreshes view counts on the oldest stats, so stored YouTube data doesn't go stale. */
+/** Saves today's view count for these videos (one row per video per day). */
+export async function recordViews(youtubeIds) {
+  if (!youtubeIds.length) return;
+  await query(
+    `INSERT INTO video_view_history (video_id, day, view_count)
+     SELECT id, current_date, view_count FROM videos WHERE youtube_video_id = ANY($1) AND view_count IS NOT NULL
+     ON CONFLICT (video_id, day) DO UPDATE SET view_count = EXCLUDED.view_count`,
+    [youtubeIds],
+  );
+}
+
 export async function refreshStats() {
   const { rows } = await query(
+    // Everything weekly; battles from the last 45 days daily, so "trending" has fresh numbers.
     `SELECT youtube_video_id FROM videos
      WHERE stats_refreshed_at IS NULL OR stats_refreshed_at < now() - ($1 || ' days')::interval
+        OR (published_at > now() - interval '45 days' AND stats_refreshed_at < now() - interval '20 hours')
      ORDER BY stats_refreshed_at NULLS FIRST LIMIT $2`,
     [String(STATS_REFRESH_DAYS), STATS_REFRESH_LIMIT],
   );
@@ -137,6 +151,7 @@ export async function refreshStats() {
        WHERE v.youtube_video_id = r.id`,
       [JSON.stringify(fresh.map((v) => ({ id: v.youtubeVideoId, view_count: v.viewCount, thumbnail_url: v.thumbnailUrl, title: v.title, duration_seconds: v.durationSeconds })))],
     );
+    await recordViews(fresh.map((v) => v.youtubeVideoId));
   }
   return fresh.length;
 }
