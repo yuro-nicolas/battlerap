@@ -154,6 +154,16 @@ Only approved battles appear. Pages:
 
 Design: a dark, streaming-style archive. Full-bleed hero for the newest battle, thumbnail rows per league, a Top 10 with outlined ranks, and a tab bar on phones. Archivo (self-hosted) in extra-condensed black for names; magenta for side A, cyan for side B; yellow only for keyboard focus. Emcee cards use the thumbnail of their latest battle.
 
+## Put it online (Render, free)
+
+One Render web service runs the API and serves the site (`npm run build` then `npm start`). `render.yaml` sets it up.
+
+1. On your computer: `npm run set-admin-password`, then copy `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` from `.env` (without the quotes). Delete those two lines from `.env` afterwards if you want to keep using the admin without a login locally.
+2. render.com → **New → Blueprint** → pick this repo. Fill in `DATABASE_URL`, `YOUTUBE_API_KEY`, `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH`. `JWT_SECRET` is generated for you.
+3. Render builds and deploys on every push to `main`. The free plan sleeps after 15 minutes without visits; the first visit after that takes about a minute.
+
+Online, the admin always needs the login.
+
 ## Next
 
 Deploy (Neon + Render + Vercel), then Phase 2: community submissions.

@@ -12,6 +12,8 @@
     "add-source": "node scripts/add-source.js",
     "collect": "node scripts/collect.js",
     "reparse": "node scripts/reparse.js",
+    "build": "npm --prefix web install --include=dev && npm --prefix web run build",
+    "start": "node server/index.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "api": "node --watch server/index.js",
     "web": "npm --prefix web run dev",

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { authRouter, requireAdmin } from './auth.js';
@@ -17,6 +19,17 @@ export function createApp() {
   app.use('/api/admin', requireAdmin, adminRouter());
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+
+  // When the site has been built (npm run build), serve it from here too, so one service
+  // runs both and the admin login cookie stays on one address.
+  const dist = fileURLToPath(new URL('../web/dist', import.meta.url));
+  if (existsSync(dist)) {
+    app.use(express.static(dist, { index: false, maxAge: '1h', setHeaders: (res, path) => {
+      if (/[\\/]assets[\\/]/.test(path)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } }));
+    // Any other address is a page of the site: let the browser app handle it.
+    app.get(/^(?!\/api\/).*/, (req, res) => res.sendFile('index.html', { root: dist }));
+  }
 
   // Express 5 forwards errors thrown in async handlers here.
   // eslint-disable-next-line no-unused-vars
