@@ -980,22 +980,37 @@ button.pill:hover { border-color: var(--text); }
 
 /* Leagues map */
 .lmap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
-.lmap-stage { position: relative; border-radius: var(--radius); background: #070707; border: 1px solid var(--line); overflow: hidden; }
-.lmap-svg { display: block; width: 100%; height: min(78vh, 760px); cursor: grab; touch-action: pan-y; user-select: none; }
-.lmap-svg.zoomed { touch-action: none; }
-.lmap-svg:active { cursor: grabbing; }
-.lmap-land { fill: #1b1b1b; stroke: #3d3d3d; stroke-linejoin: round; }
-.pin { cursor: pointer; outline: none; }
-.pin-dot { fill: var(--magenta); stroke: #000; transition: fill 0.15s; }
-.pin-pulse { fill: var(--magenta); opacity: 0; transition: opacity 0.2s; }
-.pin.on .pin-pulse, .pin.picked .pin-pulse { opacity: 0.22; }
-.pin.picked .pin-dot { fill: var(--yellow); }
-.pin.picked .pin-pulse { fill: var(--yellow); }
-.pin:focus-visible .pin-dot { stroke: var(--yellow); }
-.pin-count { fill: #000; font-weight: 800; text-anchor: middle; pointer-events: none; }
+.lmap-stage {
+  position: relative; height: min(78vh, 760px); border-radius: var(--radius); border: 1px solid var(--line); overflow: hidden;
+  background: radial-gradient(circle, #1c1c1c 1px, transparent 1.2px) 0 0 / 14px 14px, #070707;
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; overscroll-behavior: contain;
+}
+.lmap-stage.zoomed { touch-action: none; }
+.lmap-stage:active { cursor: grabbing; }
+.lmap-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.lmap-land { fill: #1b1b1b; stroke: #3d3d3d; stroke-width: 1; stroke-linejoin: round; }
+.lmap-pins { position: absolute; inset: 0; pointer-events: none; }
+.pin {
+  position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform;
+  display: flex; align-items: center; gap: 7px; padding: 0; margin: -8px 0 0 -8px; background: none; border: 0; cursor: pointer;
+}
+.pin-dot {
+  position: relative; display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--magenta); border: 2px solid #000; color: #000; font-size: 0.6875rem; font-weight: 800; line-height: 1;
+  transition: background-color 0.15s, transform 0.15s;
+}
+.pin.many { margin: -10px 0 0 -10px; }
+.pin.many .pin-dot { width: 20px; height: 20px; }
+.pin-dot::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; background: currentColor; opacity: 0; transition: opacity 0.2s; color: var(--magenta); }
+.pin.on .pin-dot { transform: scale(1.15); }
+.pin.on .pin-dot::before, .pin.picked .pin-dot::before { opacity: 0.25; }
+.pin.picked .pin-dot { background: var(--yellow); }
+.pin.picked .pin-dot::before { color: var(--yellow); }
+.pin:focus-visible { outline: none; }
+.pin:focus-visible .pin-dot { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .pin-label {
-  fill: #fff; font-family: var(--tight); font-stretch: 75%; font-weight: 800; text-transform: uppercase;
-  paint-order: stroke; stroke: #000; stroke-linejoin: round; pointer-events: none;
+  white-space: nowrap; color: #fff; font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 0.875rem; text-transform: uppercase;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; pointer-events: none;
 }
 .lmap-views { position: absolute; z-index: 2; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
 .lmap-views button {
@@ -1004,7 +1019,7 @@ button.pill:hover { border-color: var(--text); }
 }
 .lmap-views button:hover { color: var(--text); }
 .lmap-views button.on { background: var(--text); color: #000; border-color: var(--text); }
-.lmap-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+.lmap-zoom { position: absolute; z-index: 2; right: 12px; bottom: 12px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .lmap-zoom button { width: 38px; height: 38px; background: rgba(0, 0, 0, 0.8); color: var(--text); font-size: 1.25rem; font-weight: 700; }
 .lmap-zoom button + button { border-top: 1px solid var(--line); }
 .lmap-zoom button:disabled { color: #555; cursor: default; }
@@ -1035,7 +1050,7 @@ button.pill:hover { border-color: var(--text); }
 
 @media (max-width: 860px) {
   .lmap { grid-template-columns: 1fr; }
-  .lmap-svg { height: 68vh; }
+  .lmap-stage { height: 68vh; }
   .lmap-panel { max-height: none; }
   .lmap-views button { padding: 5px 10px; font-size: 0.75rem; }
 }

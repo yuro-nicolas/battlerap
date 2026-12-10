@@ -198,7 +198,7 @@ Records (shown as wins–losses on emcee pages, with W/L on each battle) count *
 
 ## Leagues map
 
-The Leagues page opens with an interactive map of the Philippines: each league sits on its hometown. Drag, pinch, double-click or use + and − to zoom, or jump to Luzon, Central Luzon & Manila, Visayas or Mindanao. Tap a pin (or a league in the list beside it) to see the leagues based there.
+The Leagues page opens with an interactive map of the Philippines: each league sits on its hometown. Scroll the mouse wheel or trackpad over the map, pinch, double-click or use + and − to zoom, and drag to move (with a little momentum), or jump to Luzon, Central Luzon & Manila, Visayas or Mindanao. Tap a pin (or a league in the list beside it) to see the leagues based there.
 
 Set a league's hometown in the admin, Leagues tab, under **Hometown**: pick a suggestion like "Mabalacat, Pampanga", or type any town and fill in **Exact map spot** (latitude, longitude, province) for towns that aren't suggested. The outline is drawn from Natural Earth (public domain) by `scripts/make-ph-map.mjs`, so it needs no map service.
 
