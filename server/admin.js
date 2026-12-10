@@ -5,6 +5,7 @@ import { parseTitle } from '../src/parser.js';
 import { collectSource } from '../src/collector.js';
 import { listSubmissions, acceptSubmission, dismissSubmission } from './submissions.js';
 import { PLACES } from '../src/places.js';
+import { musicAdminRouter } from './music.js';
 import {
   tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult, saveEvent, deleteEvent, saveEmceeProfile, saveEmceePhoto, removeEmceePhoto,
 } from './services.js';
@@ -367,6 +368,7 @@ export function adminRouter() {
   });
 
   r.get('/places', (req, res) => res.json(PLACES));
+  r.use('/music', musicAdminRouter());
 
   // Emcee profiles.
   r.get('/emcees/:id/profile', async (req, res) => {

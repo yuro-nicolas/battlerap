@@ -231,3 +231,10 @@ body { margin: 0; }
 .admin .row-actions .danger { margin-left: 0; }
 @media (max-width: 800px) { .admin .profile-editor { grid-template-columns: 1fr; } }
 .admin .kind-removal { background: #fdf0ef; color: var(--err); }
+.admin .item-row.music { grid-template-columns: var(--cols) 36px 36px 84px; }
+.admin .item-row.music:has(> .rowno) { grid-template-columns: 28px var(--cols) 36px 36px 84px; }
+.admin .item-row.music .rowno { color: var(--muted); text-align: right; }
+.admin .item-row.music.head:has(> .rowno) { grid-template-columns: 28px var(--cols) 156px; }
+.admin .item-row.music.head { grid-template-columns: var(--cols) 156px; }
+.admin .item-row.music button { padding-left: 0; padding-right: 0; }
+.admin details.coords textarea { width: 100%; margin: 8px 0; }

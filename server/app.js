@@ -8,6 +8,7 @@ import { adminRouter } from './admin.js';
 import { publicRouter } from './public.js';
 import { metaFor, renderHtml } from './meta.js';
 import { robotsTxt, sitemapXml } from './sitemap.js';
+import { serveImage } from './music.js';
 import { query } from '../src/db.js';
 
 export function createApp() {
@@ -43,6 +44,8 @@ export function createApp() {
 
   // Emcee photos, stored in the database. The ?v= in their address changes with each new photo,
   // so browsers can keep them for a year.
+  app.get('/media/crews/:slug', (req, res) => serveImage('crew', req.params.slug, res, Boolean(req.query.v)));
+  app.get('/media/releases/:slug', (req, res) => serveImage('release', req.params.slug, res, Boolean(req.query.v)));
   app.get('/media/emcees/:slug', async (req, res) => {
     const { rows } = await query(
       'SELECT p.mime, p.image FROM emcee_photos p JOIN emcees e ON e.id = p.emcee_id WHERE e.slug = $1', [req.params.slug]);

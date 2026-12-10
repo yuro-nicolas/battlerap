@@ -6,7 +6,7 @@ const OUT = 600; // saved photos are 600 × 600
 const BOX = 280; // size of the crop preview
 
 /** Square crop: drag the photo to place it, use the slider to zoom. */
-function PhotoCropper({ file, onCancel, onSave, busy }) {
+export function PhotoCropper({ file, onCancel, onSave, busy }) {
   const canvas = useRef(null);
   const [img, setImg] = useState(null);
   const [zoom, setZoom] = useState(1);

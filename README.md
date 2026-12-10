@@ -196,6 +196,16 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Music
+
+**/music** lists crews, groups and labels and their releases. Crew pages show the members (battle emcees link to their profiles and show their battle count), the crew's releases and releases from its members. Release pages show the cover with the record sliding out of its sleeve, the credits and the tracklist. Emcee profiles get a Music section: crews they're in, their releases, and tracks they're featured on.
+
+Admin, **Music** tab:
+- **Crews and labels**: name, kind, founded, hometown, description, links, a logo or photo, and the members (name, role, years). Write names as they're known; any name that matches an emcee's spelling links to their profile by itself, including names added later.
+- **Releases**: paste the Spotify album link and click **Fill from Spotify** for the title and cover, set who it's by ("Crew", or "A & B"), then the tracks. Each track can have a Spotify track link and/or a YouTube video; **Paste a tracklist** adds titles in one go ("Title - feat. Someone" fills the featuring column). Covers come from an upload, else Spotify, else the first track's YouTube thumbnail. No lyrics.
+
+**The vinyl player** sits in the bottom-right corner and keeps playing while visitors browse. The record spins with the music, with the cover as its label and the tonearm dropping onto it. Spotify tracks play in Spotify's own player inside the card (visitors press play there; logged-in Spotify users hear full songs, others usually get previews). Tracks only on YouTube play in YouTube's player in the card. Play a whole release, a single track, or a crew's releases; the queue moves on by itself when a track ends.
+
 ## Emcee profiles
 
 Admin, **Emcees** tab, **Profile** on any row: add a photo (drag and zoom to crop it square; it's resized to 600 × 600 in the browser and stored in the database, about 30–60 KB each), a photo credit, a bio, a hometown, the year they started battling, and links to their Facebook, Instagram, YouTube, Spotify, TikTok and X. Profiles show the photo on the emcee page, on emcee cards, in head to head and in link previews. Merging a duplicate keeps whichever profile details only the duplicate had.

@@ -147,7 +147,38 @@ async function eventMeta(slug, origin) {
 
 // Sent with a 404 status, so search engines drop pages that don't exist.
 const NOT_FOUND = { ...DEFAULT, title: 'Page not found', description: 'This page isn’t on Battlerap. Search for an emcee or browse the latest battles.', notFound: true };
-const PAGES = new Set(['/', '/battles', '/emcees', '/leagues', '/events', '/map', '/search', '/submit', '/compare', '/about']);
+const PAGES = new Set(['/', '/battles', '/emcees', '/leagues', '/events', '/map', '/search', '/submit', '/compare', '/about', '/music']);
+
+async function crewMeta(slug, origin) {
+  const { rows: [c] } = await query(
+    `SELECT c.name, c.kind, c.slug, c.description, c.founded_year, c.image_version,
+            (SELECT string_agg(name, ', ' ORDER BY position) FROM (SELECT name, position FROM crew_members WHERE crew_id = c.id ORDER BY position LIMIT 5) m) AS members
+     FROM crews c WHERE c.slug = $1`, [slug]);
+  if (!c) return null;
+  const kind = { crew: 'Crew', group: 'Group', label: 'Label' }[c.kind];
+  return {
+    title: c.name,
+    description: c.description ? firstSentence(c.description) : `${kind}${c.founded_year ? ` since ${c.founded_year}` : ''}.${c.members ? ` With ${c.members}.` : ''} Members, releases and battles on Battlerap.`,
+    image: c.image_version > 0 ? `${origin}/media/crews/${c.slug}?v=${c.image_version}` : null,
+    type: 'website',
+  };
+}
+
+async function releaseMeta(slug, origin) {
+  const { rows: [r] } = await query(
+    `SELECT r.title, r.artist, r.kind, r.year, r.slug, r.cover_version, r.cover_url,
+            (SELECT count(*)::int FROM tracks t WHERE t.release_id = r.id) AS tracks,
+            (SELECT youtube_id FROM tracks t WHERE t.release_id = r.id AND youtube_id IS NOT NULL ORDER BY position LIMIT 1) AS yt
+     FROM releases r WHERE r.slug = $1`, [slug]);
+  if (!r) return null;
+  const kind = { album: 'Album', ep: 'EP', single: 'Single', mixtape: 'Mixtape' }[r.kind];
+  return {
+    title: `${r.title} by ${r.artist}`,
+    description: `${kind}${r.year ? `, ${r.year}` : ''}${r.tracks > 1 ? `, ${r.tracks} tracks` : ''}. Listen on Battlerap.`,
+    image: r.cover_version > 0 ? `${origin}/media/releases/${r.slug}?v=${r.cover_version}` : r.cover_url || ytThumb(r.yt),
+    type: 'music.album',
+  };
+}
 
 /** Preview details for a page address, or the site defaults. Never throws. */
 export async function metaFor(rawPath, origin) {
@@ -160,6 +191,9 @@ export async function metaFor(rawPath, origin) {
     if ((m = path.match(/^\/leagues\/([^/?#]+)$/))) return (await leagueMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
     if ((m = path.match(/^\/tournaments\/([^/?#]+)$/))) return (await tournamentMeta(decodeURIComponent(m[1]))) ?? NOT_FOUND;
     if ((m = path.match(/^\/events\/([^/?#]+)$/))) return (await eventMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if ((m = path.match(/^\/crews\/([^/?#]+)$/))) return (await crewMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if ((m = path.match(/^\/releases\/([^/?#]+)$/))) return (await releaseMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if (path === '/music') return { ...DEFAULT, title: 'Music', description: 'The crews, groups and labels behind Philippine battle rap emcees, and the records they’ve put out.' };
     if (path === '/about') return { ...DEFAULT, title: 'About', description: 'What Battlerap is, where its videos and results come from, and how to ask for a correction or removal.' };
     if (!PAGES.has(path)) return NOT_FOUND;
     if (path === '/events') return { ...DEFAULT, title: 'Events', description: 'Upcoming Philippine battle rap events, with dates, venues and the card.' };

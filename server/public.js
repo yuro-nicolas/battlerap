@@ -4,6 +4,7 @@ import { query } from '../src/db.js';
 import { HttpError } from './services.js';
 import { publicSubmissionsRouter } from './submissions.js';
 import { eventsRouter, upcomingEvents } from './events.js';
+import { musicRouter, musicForEmcee } from './music.js';
 import { normalizeAlias } from '../src/parser.js';
 
 const PAGE = 30;
@@ -102,6 +103,7 @@ export function publicRouter() {
   const r = Router();
   r.use(publicSubmissionsRouter());
   r.use(eventsRouter());
+  r.use(musicRouter());
 
   r.get('/home', async (req, res) => {
     const [stats, latest, top, leagues, rows, trending, events] = await Promise.all([
@@ -262,7 +264,7 @@ export function publicRouter() {
     if (!rows.length) throw new HttpError(404, 'Emcee not found');
     const emcee = rows[0];
 
-    const [battles, opponents] = await Promise.all([
+    const [battles, opponents, music] = await Promise.all([
       query(
         `SELECT ${BATTLE_FIELDS}, me.side AS my_side ${BATTLE_FROM}
          JOIN battle_participants me ON me.battle_id = b.id AND me.emcee_id = $1
@@ -281,6 +283,7 @@ export function publicRouter() {
          ORDER BY times DESC, e.display_name LIMIT 5`,
         [emcee.id],
       ),
+      musicForEmcee(emcee.id),
     ]);
     if (!battles.rows.length) throw new HttpError(404, 'Emcee not found');
 
@@ -308,6 +311,7 @@ export function publicRouter() {
         views,
       },
       opponents: opponents.rows,
+      music,
     });
   });
 

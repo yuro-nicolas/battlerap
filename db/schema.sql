@@ -237,3 +237,67 @@ CREATE TABLE IF NOT EXISTS emcee_photos (
   image       BYTEA NOT NULL,
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Music: crews, groups and labels; their members; releases and their tracks.
+CREATE TABLE IF NOT EXISTS crews (
+  id             SERIAL PRIMARY KEY,
+  name           TEXT NOT NULL,
+  slug           TEXT NOT NULL UNIQUE,
+  kind           TEXT NOT NULL DEFAULT 'crew' CHECK (kind IN ('crew', 'group', 'label')),
+  founded_year   INT,
+  hometown       TEXT,
+  region         TEXT,
+  lat            DOUBLE PRECISION,
+  lng            DOUBLE PRECISION,
+  description    TEXT,
+  links          JSONB NOT NULL DEFAULT '{}',
+  image_version  INT NOT NULL DEFAULT 0,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Members are kept as credited; they link to emcee pages through emcee aliases when the page loads.
+CREATE TABLE IF NOT EXISTS crew_members (
+  id        SERIAL PRIMARY KEY,
+  crew_id   INT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+  name      TEXT NOT NULL,
+  name_key  TEXT NOT NULL,
+  role      TEXT,
+  since     INT,
+  until     INT,
+  position  INT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS crew_members_key ON crew_members (name_key);
+CREATE TABLE IF NOT EXISTS releases (
+  id             SERIAL PRIMARY KEY,
+  slug           TEXT NOT NULL UNIQUE,
+  title          TEXT NOT NULL,
+  kind           TEXT NOT NULL DEFAULT 'album' CHECK (kind IN ('album', 'ep', 'single', 'mixtape')),
+  year           INT,
+  artist         TEXT NOT NULL,
+  artist_keys    TEXT[] NOT NULL DEFAULT '{}',
+  cover_version  INT NOT NULL DEFAULT 0,
+  cover_url      TEXT,
+  spotify_url    TEXT,
+  youtube_url    TEXT,
+  notes          TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS releases_artist_keys ON releases USING gin (artist_keys);
+CREATE TABLE IF NOT EXISTS tracks (
+  id           SERIAL PRIMARY KEY,
+  release_id   INT NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  position     INT NOT NULL,
+  title        TEXT NOT NULL,
+  artist       TEXT,
+  artist_keys  TEXT[] NOT NULL DEFAULT '{}',
+  spotify_url  TEXT,
+  youtube_id   TEXT
+);
+CREATE INDEX IF NOT EXISTS tracks_release ON tracks (release_id, position);
+CREATE INDEX IF NOT EXISTS tracks_artist_keys ON tracks USING gin (artist_keys);
+-- Uploaded crew images and release covers ('crew:12', 'release:3').
+CREATE TABLE IF NOT EXISTS images (
+  owner       TEXT PRIMARY KEY,
+  mime        TEXT NOT NULL,
+  image       BYTEA NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

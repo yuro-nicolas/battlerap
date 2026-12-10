@@ -1,0 +1,253 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+// The vinyl player: one per site, kept in the layout so music keeps playing between pages.
+// Spotify plays through its official embed (visible in the card, as Spotify's rules require);
+// YouTube is the fallback for songs that aren't on Spotify, also through its visible player.
+
+const PlayerContext = createContext(null);
+export const usePlayer = () => useContext(PlayerContext);
+
+/** https://open.spotify.com/track/ID → spotify:track:ID */
+export const spotifyUri = (url) => {
+  const m = String(url ?? '').match(/open\.spotify\.com\/(album|track|playlist)\/([A-Za-z0-9]+)/);
+  return m ? `spotify:${m[1]}:${m[2]}` : null;
+};
+
+/** The queue for a release: its playable tracks, or the whole album from Spotify. */
+export function releaseQueue(rel) {
+  const base = { cover: rel.cover, href: `/releases/${rel.slug}`, release: rel.title };
+  const tracks = (rel.tracks || [])
+    .filter((t) => t.spotify_url || t.youtube_id)
+    .map((t) => ({
+      ...base,
+      key: `${rel.slug}#${t.position}`,
+      title: t.title,
+      artist: t.artist || rel.artist,
+      spotify: spotifyUri(t.spotify_url),
+      youtube: t.youtube_id,
+    }));
+  if (tracks.length) return tracks;
+  const album = spotifyUri(rel.spotify_url);
+  return album ? [{ ...base, key: rel.slug, title: rel.title, artist: rel.artist, spotify: album }] : [];
+}
+
+function loadScript(src, ready) {
+  if (document.querySelector(`script[src="${src}"]`)) return;
+  window[ready.name] = ready.fn;
+  const s = document.createElement('script');
+  s.src = src;
+  s.async = true;
+  document.body.append(s);
+}
+
+let spotifyApi = null;
+const spotifyWaiters = [];
+function getSpotify() {
+  return new Promise((resolve) => {
+    if (spotifyApi) return resolve(spotifyApi);
+    spotifyWaiters.push(resolve);
+    loadScript('https://open.spotify.com/embed/iframe-api/v1', {
+      name: 'onSpotifyIframeApiReady',
+      fn: (api) => { spotifyApi = api; spotifyWaiters.splice(0).forEach((f) => f(api)); },
+    });
+  });
+}
+let ytReady = null;
+function getYouTube() {
+  if (!ytReady) {
+    ytReady = new Promise((resolve) => {
+      if (window.YT?.Player) return resolve(window.YT);
+      loadScript('https://www.youtube.com/iframe_api', { name: 'onYouTubeIframeAPIReady', fn: () => resolve(window.YT) });
+    });
+  }
+  return ytReady;
+}
+
+export function PlayerProvider({ children }) {
+  const [queue, setQueue] = useState([]);
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [open, setOpen] = useState(false); // queue list shown
+
+  const play = useCallback((items, start = 0) => {
+    if (!items?.length) return;
+    setQueue(items);
+    setIndex(Math.min(start, items.length - 1));
+  }, []);
+  const next = useCallback(() => setIndex((i) => (i + 1 < queue.length ? i + 1 : i)), [queue.length]);
+  const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
+  const close = useCallback(() => { setQueue([]); setIndex(0); setPlaying(false); }, []);
+
+  const value = useMemo(() => ({
+    queue, index, current: queue[index] ?? null, playing, open,
+    play, next, prev, close, setIndex, setPlaying, setOpen,
+  }), [queue, index, playing, open, play, next, prev, close]);
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+/** The record: cover art as its label; spins while music plays. */
+export function Vinyl({ cover, spinning, size = 'md' }) {
+  return (
+    <span className={`vinyl ${size}${spinning ? ' spinning' : ''}`} aria-hidden="true">
+      <span className="vinyl-disc">
+        <span className="vinyl-label">{cover ? <img src={cover} alt="" /> : null}</span>
+      </span>
+      <svg className="tonearm" viewBox="0 0 60 100">
+        <circle cx="48" cy="10" r="7" />
+        <path d="M48 10 L44 70 L30 88" />
+        <rect x="24" y="84" width="12" height="9" rx="2" transform="rotate(30 30 88)" />
+      </svg>
+    </span>
+  );
+}
+
+export function VinylPlayer() {
+  const p = usePlayer();
+  const { current, queue, index, playing, open } = p;
+  const spEl = useRef(null);
+  const ytEl = useRef(null);
+  const sp = useRef(null); // Spotify controller
+  const yt = useRef(null); // YouTube player
+  const ended = useRef(false);
+  const source = current ? (current.spotify ? 'spotify' : current.youtube ? 'youtube' : null) : null;
+
+  // Load the current item into the right player.
+  useEffect(() => {
+    if (!current) return undefined;
+    let cancelled = false;
+    ended.current = false;
+    p.setPlaying(false);
+    if (source === 'spotify') {
+      yt.current?.pauseVideo?.();
+      getSpotify().then((api) => {
+        if (cancelled) return;
+        if (sp.current) {
+          sp.current.loadUri(current.spotify);
+          sp.current.play();
+          return;
+        }
+        const host = document.createElement('div'); // the embed replaces this element, not one React owns
+        spEl.current.append(host);
+        api.createController(host, { uri: current.spotify, width: '100%', height: 80 }, (ctrl) => {
+          sp.current = ctrl;
+          ctrl.addListener('ready', () => ctrl.play());
+          ctrl.addListener('playback_update', (e) => {
+            const { isPaused, position, duration } = e.data;
+            p.setPlaying(!isPaused);
+            // Move on when a track finishes (an album plays through on its own).
+            if (isPaused && duration > 0 && position >= duration - 800 && !ended.current) {
+              ended.current = true;
+              p.next();
+            }
+          });
+        });
+      });
+    } else if (source === 'youtube') {
+      sp.current?.pause?.();
+      getYouTube().then((YT) => {
+        if (cancelled) return;
+        if (yt.current?.loadVideoById) {
+          yt.current.loadVideoById(current.youtube);
+          return;
+        }
+        const host = document.createElement('div');
+        ytEl.current.append(host);
+        yt.current = new YT.Player(host, {
+          host: 'https://www.youtube-nocookie.com',
+          videoId: current.youtube,
+          width: '100%',
+          height: '100%',
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+          events: {
+            onStateChange: (e) => {
+              p.setPlaying(e.data === 1);
+              if (e.data === 0) p.next();
+            },
+          },
+        });
+      });
+    }
+    return () => { cancelled = true; };
+  }, [current?.key, source]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing the player stops the music.
+  useEffect(() => {
+    if (current) return;
+    sp.current?.pause?.();
+    yt.current?.stopVideo?.();
+  }, [current]);
+
+  if (!current) return null;
+  return (
+    <aside className={`player${open ? ' open' : ''}`} aria-label="Music player">
+      <div className="player-top">
+        <Vinyl cover={current.cover} spinning={playing} />
+        <div className="player-now">
+          <Link to={current.href} className="player-title">{current.title}</Link>
+          <span className="player-artist">{current.artist}</span>
+        </div>
+        <div className="player-buttons">
+          <button type="button" onClick={p.prev} disabled={index === 0} aria-label="Previous">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+          </button>
+          <button type="button" onClick={p.next} disabled={index >= queue.length - 1} aria-label="Next">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+          </button>
+          {queue.length > 1 && (
+            <button type="button" onClick={() => p.setOpen(!open)} aria-expanded={open} aria-label={open ? 'Hide the queue' : 'Show the queue'}>
+              <svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm15-5v8l5-4z" /></svg>
+            </button>
+          )}
+          <button type="button" onClick={p.close} aria-label="Close the player">
+            <svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z" /></svg>
+          </button>
+        </div>
+      </div>
+      <div className={`player-embed spotify${source === 'spotify' ? '' : ' off'}`}><div ref={spEl} /></div>
+      <div className={`player-embed youtube${source === 'youtube' ? '' : ' off'}`}><div ref={ytEl} /></div>
+      {source === 'spotify' && !playing && <p className="player-hint">Press play in the Spotify player. Log in to Spotify in this browser for full songs.</p>}
+      {open && queue.length > 1 && (
+        <ol className="player-queue">
+          {queue.map((q, i) => (
+            <li key={q.key} className={i === index ? 'on' : ''}>
+              <button type="button" onClick={() => p.setIndex(i)}>
+                <span className="q-title">{q.title}</span>
+                <span className="q-artist">{q.artist}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </aside>
+  );
+}
+
+/** A play button for a release card or page; fetches the tracklist when it isn't loaded yet. */
+export function PlayRelease({ release, label = 'Play', className = '' }) {
+  const p = usePlayer();
+  const [busy, setBusy] = useState(false);
+  const isCurrent = p.current?.href === `/releases/${release.slug}`;
+  if (release.playable === 0 && !release.spotify_url && !release.tracks) return null;
+  return (
+    <button
+      type="button"
+      className={`play-btn ${className}${isCurrent && p.playing ? ' on' : ''}`}
+      disabled={busy}
+      aria-label={`${label}: ${release.title}`}
+      onClick={async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        let rel = release;
+        if (!rel.tracks) {
+          setBusy(true);
+          rel = await fetch(`/api/public/releases/${release.slug}`).then((r) => r.json()).finally(() => setBusy(false));
+        }
+        p.play(releaseQueue(rel));
+      }}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+      {label && <span>{label}</span>}
+    </button>
+  );
+}

@@ -699,12 +699,18 @@ const IMAGE_TYPES = [
   ['image/png', (b) => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))],
 ];
 
-/** Stores an emcee's photo (already cropped and resized in the browser). */
-export async function saveEmceePhoto(client, emceeId, buffer) {
+/** The image's type, after checking it really is a JPG, PNG or WebP under 1 MB. */
+export function imageType(buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, 'Choose a photo');
   if (buffer.length > 1024 * 1024) throw new HttpError(400, 'That photo is too big. Keep it under 1 MB');
   const mime = IMAGE_TYPES.find(([, test]) => test(buffer))?.[0];
   if (!mime) throw new HttpError(400, 'Use a JPG, PNG or WebP photo');
+  return mime;
+}
+
+/** Stores an emcee's photo (already cropped and resized in the browser). */
+export async function saveEmceePhoto(client, emceeId, buffer) {
+  const mime = imageType(buffer);
   const { rows } = await client.query('UPDATE emcees SET photo_version = photo_version + 1 WHERE id = $1 RETURNING photo_version, slug', [emceeId]);
   if (!rows.length) throw new HttpError(404, 'Emcee not found');
   await client.query(

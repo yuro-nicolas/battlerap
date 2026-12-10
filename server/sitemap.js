@@ -9,7 +9,7 @@ export function robotsTxt(origin) {
 }
 
 export async function sitemapXml(origin) {
-  const [battles, emcees, leagues, tournaments, events] = await Promise.all([
+  const [battles, emcees, leagues, tournaments, events, crews, releases] = await Promise.all([
     query(`SELECT id, battle_date FROM battles WHERE status = 'published' ORDER BY id DESC LIMIT 40000`),
     query(`SELECT e.slug, max(b.battle_date) AS last FROM emcees e
            JOIN battle_participants bp ON bp.emcee_id = e.id JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
@@ -17,9 +17,13 @@ export async function sitemapXml(origin) {
     query(`SELECT l.slug, max(b.battle_date) AS last FROM leagues l JOIN battles b ON b.league_id = l.id AND b.status = 'published' GROUP BY l.id`),
     query(`SELECT slug FROM tournaments WHERE slug IS NOT NULL`),
     query(`SELECT slug, date FROM events WHERE slug IS NOT NULL`),
+    query('SELECT slug FROM crews'),
+    query('SELECT slug FROM releases'),
   ]);
   const urls = [
-    ...['/', '/battles', '/emcees', '/leagues', '/events', '/about'].map((p) => ({ loc: p })),
+    ...['/', '/battles', '/emcees', '/leagues', '/events', '/music', '/about'].map((p) => ({ loc: p })),
+    ...crews.rows.map((c) => ({ loc: `/crews/${c.slug}` })),
+    ...releases.rows.map((r) => ({ loc: `/releases/${r.slug}` })),
     ...leagues.rows.map((l) => ({ loc: `/leagues/${l.slug}`, lastmod: day(l.last) })),
     ...emcees.rows.map((e) => ({ loc: `/emcees/${e.slug}`, lastmod: day(e.last) })),
     ...tournaments.rows.map((t) => ({ loc: `/tournaments/${t.slug}` })),

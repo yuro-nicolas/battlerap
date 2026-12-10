@@ -1,4 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ReleaseCard } from './Music.jsx';
 import { BattleCard, Status, Thumb, compact, n, useApi, useTitle, year } from './shared.jsx';
 
 const LINKS = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['x', 'X']];
@@ -108,6 +109,38 @@ export default function Emcee() {
                 <Link key={o.slug} className="pill" to={`/emcees/${o.slug}`}>{o.name} <span>{o.times}×</span></Link>
               ))}
             </p>
+          </section>
+        )}
+
+        {e.music && (e.music.releases.length > 0 || e.music.features.length > 0 || e.music.crews.length > 0) && (
+          <section className="emcee-music">
+            <h2 className="section-title">Music</h2>
+            {e.music.crews.length > 0 && (
+              <p className="meta-pills">
+                {e.music.crews.map((c) => <Link key={c.slug} className="pill" to={`/crews/${c.slug}`}>{c.name}{c.role && <span>{c.role}</span>}</Link>)}
+              </p>
+            )}
+            {e.music.releases.length > 0 && (
+              <div className="release-grid">{e.music.releases.map((r) => <ReleaseCard key={r.slug} release={r} />)}</div>
+            )}
+            {e.music.features.length > 0 && (
+              <>
+                <h3 className="subhead">Featured on</h3>
+                <ul className="features">
+                  {e.music.features.map((f) => (
+                    <li key={`${f.release_slug}-${f.position}`}>
+                      <Link to={`/releases/${f.release_slug}`}>
+                        {f.cover ? <img src={f.cover} alt="" loading="lazy" /> : <span className="f-blank" />}
+                        <span>
+                          <strong>{f.title}</strong>
+                          <span>{f.release_artist}, {f.release_title}{f.year ? ` (${f.year})` : ''}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
         )}
 
