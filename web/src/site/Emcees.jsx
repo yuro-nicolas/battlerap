@@ -6,12 +6,25 @@ export default function Emcees() {
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1;
   const sort = ['name', 'views'].includes(params.get('sort')) ? params.get('sort') : 'battles';
+  const natural = sort === 'name' ? 'asc' : 'desc';
+  const dir = ['asc', 'desc'].includes(params.get('dir')) ? params.get('dir') : natural;
+  const dirLabel = sort === 'name'
+    ? (dir === 'asc' ? 'A to Z' : 'Z to A')
+    : (dir === 'desc' ? 'High to low' : 'Low to high');
   const q = params.get('q') || '';
-  const state = useApi(`/emcees?${new URLSearchParams({ page, sort, ...(q && { q }) })}`);
+  const state = useApi(`/emcees?${new URLSearchParams({ page, sort, dir, ...(q && { q }) })}`);
   const set = (key, value) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
     if (key !== 'page') next.delete('page');
+    if (key === 'sort') next.delete('dir'); // a new sort starts in its natural direction
+    setParams(next);
+  };
+  const flip = () => {
+    const next = new URLSearchParams(params);
+    const flipped = dir === 'asc' ? 'desc' : 'asc';
+    if (flipped === natural) next.delete('dir'); else next.set('dir', flipped);
+    next.delete('page');
     setParams(next);
   };
   const d = state.data;
@@ -28,8 +41,12 @@ export default function Emcees() {
             label="Sort"
             value={sort}
             onChange={(v) => set('sort', v === 'battles' ? '' : v)}
-            options={[{ value: 'battles', label: 'Most battles' }, { value: 'views', label: 'Most views' }, { value: 'name', label: 'A to Z' }]}
+            options={[{ value: 'battles', label: 'Battles' }, { value: 'views', label: 'Views' }, { value: 'name', label: 'Name' }]}
           />
+          <button type="button" className="chip dir" onClick={flip} aria-label={`Order: ${dirLabel}. Click to reverse`}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" className={dir === 'asc' ? 'up' : ''}><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+            {dirLabel}
+          </button>
           <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
             <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
           </form>

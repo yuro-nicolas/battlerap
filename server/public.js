@@ -188,12 +188,16 @@ export function publicRouter() {
 
   r.get('/emcees', async (req, res) => {
     const page = pageOf(req.query);
+    // Each sort has a natural direction (most first, or A to Z); dir=asc|desc overrides it.
+    const key = ['battles', 'views', 'name'].includes(req.query.sort) ? req.query.sort : 'battles';
+    const natural = key === 'name' ? 'ASC' : 'DESC';
+    const dir = req.query.dir === 'asc' ? 'ASC' : req.query.dir === 'desc' ? 'DESC' : natural;
     const SORTS = {
-      battles: 'battles DESC, e.display_name',
-      views: 'views DESC, battles DESC, e.display_name',
-      name: 'e.display_name',
+      battles: `battles ${dir}, e.display_name`,
+      views: `views ${dir}, battles ${dir}, e.display_name`,
+      name: `lower(e.display_name) ${dir}, e.display_name ${dir}`,
     };
-    const sort = SORTS[req.query.sort] ?? SORTS.battles;
+    const sort = SORTS[key];
     const params = [];
     let filter = '';
     if (req.query.q) {

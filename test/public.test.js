@@ -187,3 +187,17 @@ test('emcees can be sorted by total views', { skip }, async () => {
   const profile = (await get('/api/public/emcees/lhipkram')).body;
   assert.equal(profile.stats.views, 5300);
 });
+
+test('emcee sorts can be reversed with dir=asc|desc', { skip }, async () => {
+  const views = async (q) => (await get(`/api/public/emcees?${q}`)).body.items.map((e) => e.views);
+  const desc = await views('sort=views');
+  const asc = await views('sort=views&dir=asc');
+  assert.deepEqual(desc, [...desc].sort((a, b) => b - a));
+  assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
+  const names = async (q) => (await get(`/api/public/emcees?${q}`)).body.items.map((e) => e.name.toLowerCase());
+  const az = await names('sort=name');
+  assert.deepEqual(az, [...az].sort());
+  assert.deepEqual(await names('sort=name&dir=desc'), [...az].reverse());
+  const fewest = (await get('/api/public/emcees?sort=battles&dir=asc')).body.items;
+  assert.equal(fewest[0].battles, 1);
+});
