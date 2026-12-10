@@ -8,7 +8,7 @@ try {
   });
   for (const r of results) {
     if (r.error) console.error(`✗ ${r.source}: ${r.error}`);
-    else console.log(`✓ ${r.source}: ${r.newVideos} new, ${r.parsed} parsed`);
+    else console.log(`✓ ${r.source}: ${r.newVideos} new, ${r.parsed} parsed, ${r.approved} approved${r.skipped ? `, ${r.skipped} left for review` : ''}`);
   }
   console.log(`Stats refreshed for ${refreshed} videos.`);
   if (results.some((r) => r.error)) process.exitCode = 1;

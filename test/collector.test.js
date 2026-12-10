@@ -53,6 +53,7 @@ before(async () => {
   process.env.YOUTUBE_API_BASE = `http://127.0.0.1:${server.address().port}`;
   process.env.YOUTUBE_API_KEY = 'test';
   process.env.DATABASE_URL = DB;
+  process.env.AUTO_APPROVE = 'false'; // these tests check what the parser read
 
   db = await import('../src/db.js');
   collector = await import('../src/collector.js');
@@ -111,4 +112,25 @@ test('a result cannot be saved without a source link', { skip }, async () => {
     db.query(`INSERT INTO battles (title, winner_side) VALUES ('x', 1)`),
     /result_needs_source/,
   );
+});
+
+test('with auto-approve on, readable new videos go live and the rest stay hidden', { skip }, async () => {
+  process.env.AUTO_APPROVE = 'true';
+  try {
+    uploads = ['vid130', 'vid124', 'vid123', ...uploads]; // 130: trailer, 124: battle, 123: battle
+    const { results } = await collector.runCollector();
+    assert.equal(results[0].newVideos, 3);
+    assert.equal(results[0].approved, 2);
+    const { rows } = await db.query(
+      `SELECT youtube_video_id, parse_status FROM videos WHERE youtube_video_id IN ('vid130', 'vid124', 'vid123') ORDER BY 1`,
+    );
+    assert.deepEqual(rows.map((r) => r.parse_status), ['approved', 'approved', 'not_battle']);
+    const battles = await db.query(`SELECT count(*)::int AS n FROM battles b JOIN videos v ON v.id = b.video_id WHERE v.youtube_video_id IN ('vid123', 'vid124')`);
+    assert.equal(battles.rows[0].n, 2);
+    // Earlier parsed videos (not from this run) are left alone.
+    const old = await db.query(`SELECT parse_status FROM videos WHERE youtube_video_id = 'vid001'`);
+    assert.equal(old.rows[0].parse_status, 'parsed');
+  } finally {
+    process.env.AUTO_APPROVE = 'false';
+  }
 });

@@ -50,6 +50,14 @@ Each video lands in `videos` with a `parse_status`:
 | `needs_review` | Title couldn't be read. Fill it in by hand |
 | `not_battle` | Looks like a trailer, highlights or promo |
 
+## Automatic approval
+
+New videos whose emcee names are read go live automatically when they're collected (scheduled job, `npm run collect` or **Collect now**). Unreadable titles stay hidden under **Needs review**, and non-battles under **Not battles**, so nothing needs reviewing unless you want to.
+
+- Fix a misread name afterwards in admin → **Emcees** (rename or merge), or undo the battle from the **Approved** tab.
+- To go back to reviewing everything by hand, set `AUTO_APPROVE=false` in `.env` (and as an Actions secret or variable for the scheduled job).
+- Videos already waiting in **To approve** from before: use **Approve all** once.
+
 ## Sound Check and beatbox videos
 
 Titles with "Sound Check" (also "Soundcheck", "Sound-check") or "beatbox" are never treated as battles, even with "vs" in them. To take any you already approved off the site:

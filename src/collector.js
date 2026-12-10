@@ -3,6 +3,11 @@
 import { query } from './db.js';
 import { listUploads, getVideos } from './youtube.js';
 import { parseTitle, normalizeAlias } from './parser.js';
+import { tx, bulkApproveVideos } from '../server/services.js';
+
+// New videos whose emcee names were read go live without review, unless AUTO_APPROVE=false.
+// Unreadable titles stay hidden in "Needs review"; non-battles stay hidden in "Not battles".
+export const autoApproveOn = () => String(process.env.AUTO_APPROVE ?? 'true').toLowerCase() !== 'false';
 
 const BACKFILL_PAGES = 100; // first run per channel: up to 5,000 videos, 100 quota units
 const REGULAR_PAGES = 4; // later runs stop at the first known video anyway
@@ -70,6 +75,7 @@ export async function collectSource(source, { onProgress = () => {} } = {}) {
   // so an interrupted first run picks up the older uploads it missed.
   const backfill = !source.last_checked_at;
   const maxPages = backfill ? BACKFILL_PAGES : REGULAR_PAGES;
+  const { rows: [{ started }] } = await query('SELECT now() AS started');
   let newVideos = 0;
   let parsed = 0;
 
@@ -93,8 +99,23 @@ export async function collectSource(source, { onProgress = () => {} } = {}) {
     if (hitKnown && !backfill) break;
   }
 
+  // Approve what this run read, 500 at a time.
+  let approved = 0;
+  let skipped = 0;
+  if (autoApproveOn() && parsed > 0) {
+    const { rows } = await query(
+      `SELECT id FROM videos WHERE source_id = $1 AND parse_status = 'parsed' AND created_at >= $2 ORDER BY published_at, id`,
+      [source.id, started],
+    );
+    for (let i = 0; i < rows.length; i += 500) {
+      const res = await tx((c) => bulkApproveVideos(c, rows.slice(i, i + 500).map((r) => r.id)));
+      approved += res.approved;
+      skipped += res.failed.length;
+    }
+  }
+
   await query('UPDATE sources SET last_checked_at = now() WHERE id = $1', [source.id]);
-  return { source: source.channel_title || source.channel_id, newVideos, parsed };
+  return { source: source.channel_title || source.channel_id, newVideos, parsed, approved, skipped };
 }
 
 /** Refreshes view counts on the oldest stats, so stored YouTube data doesn't go stale. */

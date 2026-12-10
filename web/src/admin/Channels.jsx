@@ -43,7 +43,9 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
   });
   const collect = (s) => run(`collect-${s.id}`, async () => {
     const res = await api(`/admin/sources/${s.id}/collect`, { method: 'POST' });
-    flash(`${res.source}: ${res.newVideos} new videos, ${res.parsed} with names read. They're in the review queue.`);
+    flash(res.approved
+      ? `${res.source}: ${res.newVideos} new videos, ${res.approved} approved and live${res.newVideos - res.approved ? `, ${res.newVideos - res.approved} hidden (not battles or unreadable titles)` : ''}.`
+      : `${res.source}: ${res.newVideos} new videos, ${res.parsed} with names read. They're in the review queue.`);
     load();
   });
   const toggle = (s) => run(`toggle-${s.id}`, async () => {
@@ -55,7 +57,7 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
 
   return (
     <fieldset>
-      <legend>YouTube channels <span className="hint">New videos from active channels are collected every 2 hours and land in the review queue.</span></legend>
+      <legend>YouTube channels <span className="hint">New videos from active channels are collected every 2 hours. Battles whose names are read go live automatically.</span></legend>
       {sources.length > 0 ? (
         <table className="list channels">
           <thead><tr><th>Channel</th><th className="num">Videos</th><th>Last checked</th><th /></tr></thead>
