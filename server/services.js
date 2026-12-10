@@ -499,3 +499,32 @@ export async function createLeague(client, rawName) {
   await audit(client, 'create_league', 'league', rows[0].id, null, { name });
   return rows[0];
 }
+
+/**
+ * Records who won a battle. `winnerSide` is the side number (1, 2…), or null to clear the result.
+ * A result always needs a link to proof; it defaults to the battle's own video, where the judges announce it.
+ */
+export async function setBattleResult(client, battleId, { winnerSide, sourceUrl }) {
+  const { rows } = await client.query(
+    `SELECT b.id, b.winner_side, b.result_source_url, v.youtube_video_id,
+            (SELECT max(side) FROM battle_participants WHERE battle_id = b.id) AS sides
+     FROM battles b LEFT JOIN videos v ON v.id = b.video_id WHERE b.id = $1 FOR UPDATE OF b`,
+    [battleId],
+  );
+  const b = rows[0];
+  if (!b) throw new HttpError(404, 'Battle not found');
+  let side = null;
+  let source = null;
+  if (winnerSide !== null && winnerSide !== undefined) {
+    side = Number(winnerSide);
+    if (!Number.isInteger(side) || side < 1 || side > b.sides) throw new HttpError(400, 'Pick one of the sides');
+    source = String(sourceUrl ?? '').trim() || (b.youtube_video_id ? `https://www.youtube.com/watch?v=${b.youtube_video_id}` : '');
+    if (!source) throw new HttpError(400, 'Add a link that shows the result');
+    if (!/^https:\/\/\S+$/.test(source) || source.length > 500) throw new HttpError(400, 'The proof link must be a full https:// link');
+  }
+  await client.query('UPDATE battles SET winner_side = $2, result_source_url = $3 WHERE id = $1', [battleId, side, source]);
+  await audit(client, side ? 'set_result' : 'clear_result', 'battle', battleId,
+    { winner_side: b.winner_side, result_source_url: b.result_source_url },
+    { winner_side: side, result_source_url: source });
+  return { winner_side: side, result_source_url: source };
+}

@@ -261,8 +261,10 @@ export function publicRouter() {
     const dated = list.filter((b) => b.battle_date).map((b) => b.battle_date);
     const views = list.reduce((sum, b) => sum + Number(b.view_count ?? 0), 0);
     // Results only count when a source backs them (see the result_needs_source constraint).
-    const decided = list.filter((b) => b.winner_side);
+    // The record counts one-on-one battles only: Royal Rumbles and Dos por Dos don't count.
+    const decided = list.filter((b) => b.winner_side && b.format === '1v1');
     const wins = decided.filter((b) => b.winner_side === b.my_side).length;
+    for (const b of list) b.result = b.winner_side ? (b.winner_side === b.my_side ? 'W' : 'L') : null;
 
     res.json({
       ...emcee,

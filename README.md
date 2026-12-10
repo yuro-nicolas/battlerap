@@ -190,6 +190,12 @@ Only approved battles appear. Pages:
 
 Design: a dark, streaming-style archive. Full-bleed hero for the newest battle, thumbnail rows per league, a Top 10 with outlined ranks, and a tab bar on phones. Archivo (self-hosted) in extra-condensed black for names; magenta for side A, cyan for side B; yellow only for keyboard focus. Emcee cards use the thumbnail of their latest battle.
 
+## Results and records
+
+Admin, **Results** tab: click the emcee who won. The proof link defaults to the battle video (where the judges announce the result); click "change" to use another link, such as a league's results post. Every result is in the Activity log and can be cleared.
+
+Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
+
 ## Link previews
 
 When a link is shared on Facebook, Messenger, Discord or X, the server fills in that page's title, description and picture (`server/meta.js`): battles show their thumbnail and matchup, emcees their battle count and leagues, leagues their description and banner, tournaments their champion. Pages without their own picture use `web/public/og.png`. Check a link with Facebook's Sharing Debugger (developers.facebook.com/tools/debug), which also refreshes Facebook's cached preview. Previews only work on the built site (`npm run build`, online), not in `npm run web`.

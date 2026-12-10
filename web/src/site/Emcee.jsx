@@ -22,6 +22,10 @@ export default function Emcee() {
   const latest = e.battles[0];
 
   const shown = leagueFilter ? e.battles.filter((b) => b.league_slug === leagueFilter) : e.battles;
+  // Record follows the league filter. One-on-one battles with a known result only.
+  const counted = shown.filter((b) => b.result && b.format === '1v1');
+  const wins = counted.filter((b) => b.result === 'W').length;
+  const record = counted.length ? { wins, losses: counted.length - wins } : null;
   const byYear = [];
   for (const b of shown) {
     const y = year(b.battle_date) || 'Undated';
@@ -42,7 +46,12 @@ export default function Emcee() {
             <div><dt>Battles</dt><dd>{n(stats.battles)}</dd></div>
             {span && <div><dt>Active</dt><dd>{span}</dd></div>}
             {stats.views > 0 && <div><dt>Total views</dt><dd title={`${n(stats.views)} views`}>{compact(stats.views)}</dd></div>}
-            {stats.record && <div><dt>Recorded results</dt><dd>{stats.record.wins} won, {stats.record.losses} lost</dd></div>}
+            {record && (
+              <div className="record" title="One-on-one battles with a known result. Royal Rumbles and Dos por Dos don't count.">
+                <dt>Record</dt>
+                <dd><span className="w">{record.wins}</span><span className="dash">–</span><span className="l">{record.losses}</span></dd>
+              </div>
+            )}
           </dl>
           {stats.leagues.length > 1 ? (
             <div className="meta-pills" role="group" aria-label="Show battles from">

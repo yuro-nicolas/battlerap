@@ -388,3 +388,31 @@ test('remove-shorts measures videos and takes approved Shorts off the site', { s
     fake.close();
   }
 });
+
+test('results: pick a winner, proof defaults to the video, 1v1-only records', { skip }, async () => {
+  const pick = await db.query(`SELECT b.id FROM battles b WHERE b.status = 'published' AND b.format = '1v1' ORDER BY b.id LIMIT 1`);
+  const battleId = pick.rows[0].id;
+  const list = await api('GET', '/api/admin/results?missing=1');
+  assert.equal(list.status, 200);
+  assert.ok(list.body.items.every((b) => b.winner_side === null && b.format === '1v1'));
+
+  const bad = await api('POST', `/api/admin/battles/${battleId}/result`, { winner_side: 9 });
+  assert.equal(bad.status, 400);
+  const badLink = await api('POST', `/api/admin/battles/${battleId}/result`, { winner_side: 1, source_url: 'javascript:alert(1)' });
+  assert.equal(badLink.status, 400);
+
+  const ok = await api('POST', `/api/admin/battles/${battleId}/result`, { winner_side: 1 });
+  assert.equal(ok.status, 200);
+  assert.match(ok.body.result_source_url, /^https:\/\/www\.youtube\.com\/watch\?v=/);
+
+  const { rows: [p] } = await db.query(
+    `SELECT e.slug FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id WHERE bp.battle_id = $1 AND bp.side = 1 LIMIT 1`, [battleId]);
+  const profile = await fetch(`${base}/api/public/emcees/${p.slug}`).then((r) => r.json());
+  assert.equal(profile.stats.record.wins >= 1, true);
+  assert.equal(profile.battles.find((b) => b.id === battleId).result, 'W');
+
+  const cleared = await api('POST', `/api/admin/battles/${battleId}/result`, { winner_side: null });
+  assert.equal(cleared.body.winner_side, null);
+  const { rows: log } = await db.query(`SELECT action FROM audit_log WHERE entity_id = $1 AND entity = 'battle' ORDER BY id`, [battleId]);
+  assert.deepEqual(log.map((l) => l.action).slice(-2), ['set_result', 'clear_result']);
+});

@@ -4,7 +4,7 @@ import { getChannel, listUploads, getVideos } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
 import { collectSource } from '../src/collector.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult,
 } from './services.js';
 
 const PAGE = 50;
@@ -305,6 +305,47 @@ export function adminRouter() {
   r.delete('/tournaments/:id', async (req, res) => {
     await tx((c) => deleteTournament(c, id(req.params.id)));
     res.json({ ok: true });
+  });
+
+  // Battles for the Results tab: newest first, optionally only those without a result.
+  r.get('/results', async (req, res) => {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const params = [];
+    const where = [`b.status = 'published'`];
+    if (req.query.league) { params.push(id(req.query.league)); where.push(`b.league_id = $${params.length}`); }
+    if (req.query.missing === '1') where.push('b.winner_side IS NULL');
+    if (req.query.format !== 'all') where.push(`b.format = '1v1'`);
+    if (req.query.q) {
+      params.push(`%${String(req.query.q).trim()}%`);
+      where.push(`(b.title ILIKE $${params.length} OR EXISTS (
+        SELECT 1 FROM battle_participants p JOIN emcee_aliases a ON a.emcee_id = p.emcee_id
+        WHERE p.battle_id = b.id AND a.alias ILIKE $${params.length}))`);
+    }
+    params.push(PAGE, (page - 1) * PAGE);
+    const { rows } = await query(
+      `SELECT b.id, b.title, b.format, b.battle_date, b.winner_side, b.result_source_url,
+              l.name AS league, v.youtube_video_id, v.thumbnail_url,
+              (SELECT jsonb_agg(jsonb_build_object('side', s.side, 'names', s.names) ORDER BY s.side) FROM (
+                 SELECT bp.side, string_agg(e.display_name, ' & ' ORDER BY e.display_name) AS names
+                 FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id
+                 WHERE bp.battle_id = b.id GROUP BY bp.side) s) AS sides,
+              count(*) OVER()::int AS total
+       FROM battles b LEFT JOIN leagues l ON l.id = b.league_id LEFT JOIN videos v ON v.id = b.video_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY b.battle_date DESC NULLS LAST, b.id DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    const counts = await query(
+      `SELECT count(*) FILTER (WHERE winner_side IS NOT NULL)::int AS decided, count(*)::int AS all
+       FROM battles WHERE status = 'published' AND format = '1v1'`,
+    );
+    res.json({ items: rows.map(({ total, ...b }) => b), total: rows[0]?.total ?? 0, page, pageSize: PAGE, counts: counts.rows[0] });
+  });
+
+  r.post('/battles/:id/result', async (req, res) => {
+    const body = req.body ?? {};
+    res.json(await tx((c) => setBattleResult(c, id(req.params.id), { winnerSide: body.winner_side ?? null, sourceUrl: body.source_url })));
   });
 
   r.get('/audit', async (req, res) => {

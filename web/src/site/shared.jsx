@@ -105,6 +105,9 @@ export function BattleCard({ battle, focus, showLeague = true }) {
       <span className="card-media">
         <Thumb videoId={battle.youtube_video_id} src={battle.thumbnail_url} label={matchupText(battle)} />
         {battle.format !== '1v1' && <span className="badge">{battle.format === 'multi' ? `${battle.sides.length}-way` : battle.format}</span>}
+        {focus && battle.result && (
+          <span className={`result-mark ${battle.result === 'W' ? 'win' : 'loss'}`} title={battle.result === 'W' ? 'Won' : 'Lost'}>{battle.result}</span>
+        )}
       </span>
       <span className="card-title">{title}</span>
       <span className="card-meta">

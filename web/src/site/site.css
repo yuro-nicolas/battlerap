@@ -747,3 +747,15 @@ button.pill:hover { border-color: var(--text); }
 .chip.dir { display: inline-flex; align-items: center; gap: 6px; }
 .chip.dir svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
 .chip.dir svg.up { transform: rotate(180deg); }
+
+/* Results */
+.facts .record dd { display: flex; align-items: baseline; }
+.facts .record .w { color: var(--yellow); }
+.facts .record .dash { color: var(--muted); margin: 0 0.08em; }
+.result-mark {
+  position: absolute; top: 8px; right: 8px;
+  min-width: 1.6rem; padding: 2px 6px; border-radius: 4px; text-align: center;
+  font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 0.875rem;
+}
+.result-mark.win { background: var(--yellow); color: #000; }
+.result-mark.loss { background: rgba(0, 0, 0, 0.78); color: var(--muted); }
