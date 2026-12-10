@@ -198,6 +198,9 @@ Records (shown as wins–losses on emcee pages, with W/L on each battle) count *
 
 ## Discovery
 
+(The server and the collector apply the schema on start, so new tables arrive with a deploy; `npm run migrate` still works by hand.)
+
+
 - **Head to head** (/compare): two emcees side by side (battles, 1v1 record, win rate, views, years, leagues), every time they met, and the opponents they both faced with each one's results. Linked from emcee pages ("Compare with another emcee") and one-on-one battle pages ("Head to head").
 - **Trending this week** on the home page: battles ranked by views gained a day over the last week. The collector saves each video's view count once a day (`video_view_history`) and checks battles from the last 45 days daily; older ones weekly. Brand-new battles without two days of history use their average views a day since upload.
 - **Most viewed** order on the Battles page.

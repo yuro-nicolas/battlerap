@@ -38,4 +38,6 @@ jobs:
       - if: steps.secrets.outputs.ready == 'true'
         run: npm ci
       - if: steps.secrets.outputs.ready == 'true'
+        run: npm run migrate
+      - if: steps.secrets.outputs.ready == 'true'
         run: npm run collect

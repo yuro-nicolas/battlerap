@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import 'dotenv/config';
 import { pool } from '../src/db.js';
+import { migrate } from '../src/migrate.js';
 
-const sql = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
-await pool.query(sql);
+await migrate();
 console.log('Schema applied.');
 await pool.end();
