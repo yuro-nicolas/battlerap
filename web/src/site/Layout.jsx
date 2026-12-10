@@ -73,7 +73,7 @@ export default function Layout() {
 
       <footer className="footer">
         <p>Battlerap keeps a record of Philippine battle rap. Videos play from each league's own YouTube channel. Not affiliated with any league.</p>
-        <p><Link to="/submit">Send a missing battle</Link> or <Link to="/submit?type=other">tell us what to fix</Link>.</p>
+        <p><Link to="/submit">Send a missing battle</Link> or <Link to="/submit?type=other">tell us what to fix</Link>. <Link to="/about">About Battlerap</Link>.</p>
       </footer>
 
       <nav className="tabbar" aria-label="Main">

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { query } from '../src/db.js';
 import { getChannel, listUploads, getVideos } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
@@ -6,7 +6,7 @@ import { collectSource } from '../src/collector.js';
 import { listSubmissions, acceptSubmission, dismissSubmission } from './submissions.js';
 import { PLACES } from '../src/places.js';
 import {
-  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult, saveEvent, deleteEvent,
+  tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult, saveEvent, deleteEvent, saveEmceeProfile, saveEmceePhoto, removeEmceePhoto,
 } from './services.js';
 
 const PAGE = 50;
@@ -367,6 +367,27 @@ export function adminRouter() {
   });
 
   r.get('/places', (req, res) => res.json(PLACES));
+
+  // Emcee profiles.
+  r.get('/emcees/:id/profile', async (req, res) => {
+    const { rows } = await query(
+      `SELECT id, display_name, slug, bio, hometown, region, lat, lng, active_since, links, photo_credit,
+              CASE WHEN photo_version > 0 THEN '/media/emcees/' || slug || '?v=' || photo_version END AS photo_url
+       FROM emcees WHERE id = $1`, [id(req.params.id)]);
+    if (!rows.length) throw new HttpError(404, 'Emcee not found');
+    res.json(rows[0]);
+  });
+  r.put('/emcees/:id/profile', async (req, res) => {
+    await tx((c) => saveEmceeProfile(c, id(req.params.id), req.body ?? {}));
+    res.json({ ok: true });
+  });
+  r.put('/emcees/:id/photo', express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '1100kb' }), async (req, res) => {
+    res.json(await tx((c) => saveEmceePhoto(c, id(req.params.id), req.body)));
+  });
+  r.delete('/emcees/:id/photo', async (req, res) => {
+    await tx((c) => removeEmceePhoto(c, id(req.params.id)));
+    res.json({ ok: true });
+  });
 
   r.get('/events', async (req, res) => {
     const { rows } = await query(

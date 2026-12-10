@@ -48,6 +48,9 @@ const TRENDING = `
   ) t WHERE views_per_day > 0
   ORDER BY views_per_day DESC, id DESC LIMIT 12`;
 
+// Address of emcee `e`'s photo, when they have one. The version busts browser caches after a change.
+const EMCEE_PHOTO = `CASE WHEN e.photo_version > 0 THEN '/media/emcees/' || e.slug || '?v=' || e.photo_version END AS photo_url`;
+
 // Thumbnail of emcee `e`'s most recent battle, used as their card image.
 const EMCEE_THUMB = `(
   SELECT jsonb_build_object('thumbnail_url', v.thumbnail_url, 'youtube_video_id', v.youtube_video_id)
@@ -109,7 +112,7 @@ export function publicRouter() {
                (SELECT count(DISTINCT league_id)::int FROM battles WHERE status = 'published') AS leagues`),
       query(`SELECT ${BATTLE_FIELDS} ${BATTLE_FROM} WHERE b.status = 'published'
              ORDER BY b.battle_date DESC NULLS LAST, b.id DESC LIMIT 16`),
-      query(`SELECT e.display_name AS name, e.slug, count(*)::int AS battles, ${EMCEE_THUMB}
+      query(`SELECT e.display_name AS name, e.slug, count(*)::int AS battles, ${EMCEE_THUMB}, ${EMCEE_PHOTO}
              FROM battle_participants bp
              JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
              JOIN emcees e ON e.id = bp.emcee_id
@@ -233,7 +236,7 @@ export function publicRouter() {
     const { rows } = await query(
       `SELECT e.display_name AS name, e.slug, count(*)::int AS battles,
               coalesce(sum(v.view_count), 0)::bigint AS views,
-              max(b.battle_date) AS last_battle, ${EMCEE_THUMB}, count(*) OVER()::int AS total
+              max(b.battle_date) AS last_battle, ${EMCEE_THUMB}, ${EMCEE_PHOTO}, count(*) OVER()::int AS total
        FROM emcees e
        JOIN battle_participants bp ON bp.emcee_id = e.id
        JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
@@ -249,7 +252,8 @@ export function publicRouter() {
 
   r.get('/emcees/:slug', async (req, res) => {
     const { rows } = await query(
-      `SELECT e.id, e.display_name AS name, e.slug, e.hometown, e.active_since,
+      `SELECT e.id, e.display_name AS name, e.slug, e.hometown, e.region, e.lat, e.lng, e.active_since,
+              e.bio, e.links, e.photo_credit, ${EMCEE_PHOTO},
               (SELECT array_agg(a.alias ORDER BY a.alias) FROM emcee_aliases a
                 WHERE a.emcee_id = e.id AND a.alias <> e.display_name) AS aliases
        FROM emcees e WHERE e.slug = $1`,
@@ -540,7 +544,7 @@ export function publicRouter() {
          WHERE a.alias ILIKE $1 OR ($2 <> '' AND (a.normalized_alias LIKE '%' || $2 || '%' OR a.normalized_alias % $2))
          GROUP BY a.emcee_id
        )
-       SELECT e.id, e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles, m.score >= 2 AS direct, ${EMCEE_THUMB}
+       SELECT e.id, e.display_name AS name, e.slug, count(bp.battle_id)::int AS battles, m.score >= 2 AS direct, ${EMCEE_THUMB}, ${EMCEE_PHOTO}
        FROM m JOIN emcees e ON e.id = m.emcee_id
        JOIN battle_participants bp ON bp.emcee_id = e.id
        JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
@@ -570,7 +574,7 @@ export function publicRouter() {
     const slugs = [req.query.a, req.query.b].map((v) => String(v ?? ''));
     if (!slugs[0] || !slugs[1] || slugs[0] === slugs[1]) throw new HttpError(400, 'Pick two different emcees');
     const people = await Promise.all(slugs.map(async (slug) => {
-      const { rows } = await query(`SELECT e.id, e.display_name AS name, e.slug, ${EMCEE_THUMB} FROM emcees e WHERE e.slug = $1`, [slug]);
+      const { rows } = await query(`SELECT e.id, e.display_name AS name, e.slug, ${EMCEE_THUMB}, ${EMCEE_PHOTO} FROM emcees e WHERE e.slug = $1`, [slug]);
       if (!rows.length) throw new HttpError(404, 'Emcee not found');
       const battles = (await query(
         `SELECT ${BATTLE_FIELDS}, me.side AS my_side ${BATTLE_FROM}

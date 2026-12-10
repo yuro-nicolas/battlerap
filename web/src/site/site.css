@@ -1054,3 +1054,37 @@ button.pill:hover { border-color: var(--text); }
   .lmap-panel { max-height: none; }
   .lmap-views button { padding: 5px 10px; font-size: 0.75rem; }
 }
+
+/* Emcee profiles */
+.ecard-media .thumb.photo { object-position: center 25%; }
+.profile-body.has-photo { flex-direction: row; align-items: flex-start; gap: clamp(20px, 3vw, 40px); }
+.profile-body.has-photo .profile-photo { margin-top: 14px; }
+.profile-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.profile-photo { flex: none; margin: 0; width: clamp(150px, 18vw, 240px); }
+.profile-photo img {
+  display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius);
+  box-shadow: -8px 8px 0 var(--magenta);
+}
+.profile-photo figcaption { margin-top: 12px; color: var(--muted); font-size: 0.75rem; }
+.profile-origin { font-weight: 700; color: #dcdcdc; margin-top: -6px; }
+.profile-bio { max-width: 62ch; display: flex; flex-direction: column; gap: 10px; color: #dcdcdc; }
+.profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.profile-links a {
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.4);
+  font-weight: 700; font-size: 0.875rem;
+}
+.profile-links a:hover { border-color: var(--text); }
+.h2h-face .thumb.photo { object-position: center 25%; }
+@media (max-width: 640px) {
+  .profile-body.has-photo { flex-direction: column; align-items: flex-start; }
+  .profile-body.has-photo .profile-photo { margin-top: 0; }
+  .profile-photo { width: 140px; }
+}
+
+/* About */
+.about-page { max-width: 720px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); padding-bottom: 56px; display: flex; flex-direction: column; gap: 28px; }
+.about-lede { font-size: 1.25rem; line-height: 1.5; color: #e6e6e6; }
+.about-page h2 { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.5rem; margin-bottom: 8px; }
+.about-page section p { color: #cfcfcf; line-height: 1.6; max-width: 65ch; }
+.about-page section p + p { margin-top: 12px; }
+.about-page a:not(.btn) { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

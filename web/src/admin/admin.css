@@ -215,3 +215,19 @@ body { margin: 0; }
 .admin .kind-event { background: #fdeef6; color: #a3185f; }
 .admin .inbox-fields.ev { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .admin .inbox-fields.ev .wide { grid-column: 1 / -1; max-width: none; }
+
+/* Emcee profile editor */
+.admin .profile-editor { display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
+.admin .photo-box { justify-items: start; }
+.admin .photo-current { width: 280px; height: 280px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.admin .photo-current.empty { display: grid; place-items: center; color: var(--muted); background: #f1f1ec; }
+.admin .cropper { display: grid; gap: 10px; }
+.admin .cropper canvas { border-radius: 8px; cursor: grab; touch-action: none; background: #222; }
+.admin .cropper canvas:active { cursor: grabbing; }
+.admin .cropper .zoom { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-weight: 600; }
+.admin .row-actions { display: flex; gap: 8px; align-items: center; }
+.admin label.button { display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; font-weight: 600; }
+.admin label.button:hover { border-color: var(--ink); }
+.admin .row-actions .danger { margin-left: 0; }
+@media (max-width: 800px) { .admin .profile-editor { grid-template-columns: 1fr; } }
+.admin .kind-removal { background: #fdf0ef; color: var(--err); }

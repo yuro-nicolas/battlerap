@@ -59,7 +59,7 @@ test('home shows counts, latest battles and top emcees', { skip }, async () => {
   assert.deepEqual(body.stats, { battles: 4, emcees: 7, leagues: 2 });
   assert.equal(body.latest[0].title, 'Motus - POSE & M STAR vs WAYAN & JUAN');
   assert.deepEqual(body.latest[0].sides[0].members.map((m) => m.name), ['M STAR', 'POSE']);
-  assert.deepEqual({ ...body.topEmcees[0], cover: undefined }, { name: 'Lhipkram', slug: 'lhipkram', battles: 3, cover: undefined });
+  assert.deepEqual({ ...body.topEmcees[0], cover: undefined }, { name: 'Lhipkram', slug: 'lhipkram', battles: 3, cover: undefined, photo_url: null });
   assert.equal(body.topEmcees[0].cover.youtube_video_id, 'yt3');
   assert.deepEqual(body.leagueRows.map((r) => [r.slug, r.items.length]), [['fliptop', 2], ['motus', 2]]);
 });
@@ -257,7 +257,8 @@ test('link previews: each page gets its own title, description and picture', { s
   assert.equal(league.title, 'FlipTop');
 
   const missing = await metaFor('/emcees/nobody-at-all', origin);
-  assert.equal(missing.title, 'Battlerap: Philippine battle rap archive');
+  assert.equal(missing.title, 'Page not found');
+  assert.equal(missing.notFound, true);
 
   const template = '<html><head><meta name="description" content="x" /><title>Battlerap</title></head><body></body></html>';
   const html = renderHtml(template, { ...battle, title: 'A "quoted" <name>' }, `${origin}/battles/${battleId}`);

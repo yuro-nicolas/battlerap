@@ -126,7 +126,9 @@ export function EmceeCard({ emcee, rank, emphasis = 'battles' }) {
     <Link to={`/emcees/${emcee.slug}`} className={rank ? 'ecard ranked' : 'ecard'}>
       {rank && <span className="rank" aria-label={`Rank ${rank}`}>{rank}</span>}
       <span className="ecard-media">
-        <Thumb videoId={emcee.cover?.youtube_video_id} src={emcee.cover?.thumbnail_url} label={emcee.name} />
+        {emcee.photo_url
+          ? <img className="thumb photo" src={emcee.photo_url} alt="" loading="lazy" decoding="async" />
+          : <Thumb videoId={emcee.cover?.youtube_video_id} src={emcee.cover?.thumbnail_url} label={emcee.name} />}
         <span className="ecard-name">{emcee.name}</span>
       </span>
       <span className="card-meta">

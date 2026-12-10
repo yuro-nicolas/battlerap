@@ -10,6 +10,7 @@ const GENERAL = [
 
 const HEADINGS = {
   battle: ['Send a missing battle', 'Know a battle that isn’t here yet? Paste its YouTube link.'],
+  removal: ['Request a removal', 'For leagues, emcees and photographers. Say what should come down and why; it’s handled by hand.'],
   event: ['Send an event', 'An upcoming show, or one that isn’t on record. A link to the league’s post helps it go up faster.'],
   result: ['Who won?', 'Pick the winner. Results are checked against the video or the league before they show up.'],
   name: ['Fix a name', 'Spelled wrong, or the emcee goes by something else now? Tell us the right name.'],
@@ -47,7 +48,7 @@ export default function Submit() {
   async function send(ev) {
     ev.preventDefault();
     setState({ busy: true, error: '', sent: false, existing: null });
-    const body = { ...form, type, battle_id: battleId || undefined, emcee: emceeSlug || undefined, page: type === 'other' && !battleId ? window.location.href : undefined };
+    const body = { ...form, type, battle_id: battleId || undefined, emcee: emceeSlug || undefined, page: type === 'removal' ? form.page : type === 'other' && !battleId ? window.location.href : undefined };
     try {
       const res = await fetch('/api/public/submissions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
@@ -178,14 +179,19 @@ export default function Submit() {
             </>
           )}
 
+          {type === 'removal' && (
+            <Field label="Which page or photo?" hint="Paste the Battlerap link, or describe it.">
+              <input required value={form.page || ''} onChange={set('page')} maxLength={300} placeholder="https://battlerap.onrender.com/emcees/…" />
+            </Field>
+          )}
           <Field
-            label={type === 'other' ? 'What should change?' : 'Anything else? (optional)'}
+            label={type === 'other' ? 'What should change?' : type === 'removal' ? 'What should be removed, and why?' : 'Anything else? (optional)'}
             hint={type === 'name' ? 'How do you know? A link to their page helps.' : null}
           >
-            <textarea rows={type === 'other' ? 5 : 3} required={type === 'other'} value={form.note || ''} onChange={set('note')} maxLength={1000} />
+            <textarea rows={type === 'other' || type === 'removal' ? 5 : 3} required={type === 'other' || type === 'removal'} value={form.note || ''} onChange={set('note')} maxLength={1000} />
           </Field>
-          <Field label="Your name or Facebook (optional)" hint="Only used if there’s a question about what you sent.">
-            <input value={form.contact || ''} onChange={set('contact')} maxLength={200} autoComplete="name" />
+          <Field label={type === 'removal' ? 'How to reach you' : 'Your name or Facebook (optional)'} hint={type === 'removal' ? 'An email or Facebook page, to confirm the request.' : 'Only used if there’s a question about what you sent.'}>
+            <input required={type === 'removal'} value={form.contact || ''} onChange={set('contact')} maxLength={200} autoComplete="name" />
           </Field>
           <input className="trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website || ''} onChange={set('website')} name="website" />
 

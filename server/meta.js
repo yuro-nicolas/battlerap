@@ -46,9 +46,9 @@ async function battleMeta(id) {
   };
 }
 
-async function emceeMeta(slug) {
+async function emceeMeta(slug, origin) {
   const { rows } = await query(
-    `SELECT e.display_name AS name,
+    `SELECT e.display_name AS name, e.slug, e.photo_version,
             count(*)::int AS battles,
             array_agg(DISTINCT l.name) FILTER (WHERE l.name IS NOT NULL) AS leagues,
             min(b.battle_date) AS first, max(b.battle_date) AS last,
@@ -70,7 +70,7 @@ async function emceeMeta(slug) {
   return {
     title: e.name,
     description: `${e.battles} ${e.battles === 1 ? 'battle' : 'battles'}${where}${span}. See ${e.name}'s full battle history on Battlerap.`,
-    image: ytThumb(e.cover),
+    image: e.photo_version > 0 ? `${origin}/media/emcees/${e.slug}?v=${e.photo_version}` : ytThumb(e.cover),
     type: 'profile',
   };
 }
@@ -145,15 +145,23 @@ async function eventMeta(slug, origin) {
   };
 }
 
+// Sent with a 404 status, so search engines drop pages that don't exist.
+const NOT_FOUND = { ...DEFAULT, title: 'Page not found', description: 'This page isn’t on Battlerap. Search for an emcee or browse the latest battles.', notFound: true };
+const PAGES = new Set(['/', '/battles', '/emcees', '/leagues', '/events', '/map', '/search', '/submit', '/compare', '/about']);
+
 /** Preview details for a page address, or the site defaults. Never throws. */
-export async function metaFor(path, origin) {
+export async function metaFor(rawPath, origin) {
+  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
   try {
     let m;
-    if ((m = path.match(/^\/battles\/([^/?#]+)\/?$/))) return (await battleMeta(m[1])) ?? DEFAULT;
-    if ((m = path.match(/^\/emcees\/([^/?#]+)\/?$/))) return (await emceeMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
-    if ((m = path.match(/^\/leagues\/([^/?#]+)\/?$/))) return (await leagueMeta(decodeURIComponent(m[1]), origin)) ?? DEFAULT;
-    if ((m = path.match(/^\/tournaments\/([^/?#]+)\/?$/))) return (await tournamentMeta(decodeURIComponent(m[1]))) ?? DEFAULT;
-    if ((m = path.match(/^\/events\/([^/?#]+)\/?$/))) return (await eventMeta(decodeURIComponent(m[1]), origin)) ?? DEFAULT;
+    if (path === '/admin' || path.startsWith('/admin/')) return { ...DEFAULT, title: 'Admin', private: true };
+    if ((m = path.match(/^\/battles\/([^/?#]+)$/))) return (/^\d+$/.test(m[1]) && await battleMeta(m[1])) || NOT_FOUND;
+    if ((m = path.match(/^\/emcees\/([^/?#]+)$/))) return (await emceeMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if ((m = path.match(/^\/leagues\/([^/?#]+)$/))) return (await leagueMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if ((m = path.match(/^\/tournaments\/([^/?#]+)$/))) return (await tournamentMeta(decodeURIComponent(m[1]))) ?? NOT_FOUND;
+    if ((m = path.match(/^\/events\/([^/?#]+)$/))) return (await eventMeta(decodeURIComponent(m[1]), origin)) ?? NOT_FOUND;
+    if (path === '/about') return { ...DEFAULT, title: 'About', description: 'What Battlerap is, where its videos and results come from, and how to ask for a correction or removal.' };
+    if (!PAGES.has(path)) return NOT_FOUND;
     if (path === '/events') return { ...DEFAULT, title: 'Events', description: 'Upcoming Philippine battle rap events, with dates, venues and the card.' };
     if (path === '/map') return { ...DEFAULT, title: 'Battle rap map', description: 'Where Philippine battle rap happens: leagues and events across the country.' };
     if (path === '/battles') return { ...DEFAULT, title: 'Battles', description: 'Every Philippine battle rap battle on record, by league, year and emcee.' };
@@ -164,6 +172,8 @@ export async function metaFor(path, origin) {
   }
   return DEFAULT;
 }
+
+export { NOT_FOUND };
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -180,7 +190,8 @@ export function renderHtml(template, meta, url) {
     `<meta property="og:title" content="${esc(meta.title)}" />`,
     `<meta property="og:description" content="${esc(meta.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
-    `<link rel="canonical" href="${esc(url)}" />`,
+    !meta.notFound && !meta.private && `<link rel="canonical" href="${esc(url)}" />`,
+    (meta.notFound || meta.private) && '<meta name="robots" content="noindex" />',
     `<meta property="og:image" content="${esc(image)}" />`,
     size && `<meta property="og:image:width" content="${size[0]}" />`,
     size && `<meta property="og:image:height" content="${size[1]}" />`,

@@ -138,7 +138,9 @@ export default function Compare() {
           <section className="h2h-faces" aria-hidden="true">
             {[d.a, d.b].map((p) => (
               <div key={p.slug} className="h2h-face">
-                {p.cover && <Thumb videoId={p.cover.youtube_video_id} src={p.cover.thumbnail_url} size="max" label="" />}
+                {p.photo_url
+                  ? <img className="thumb photo" src={p.photo_url} alt="" />
+                  : p.cover && <Thumb videoId={p.cover.youtube_video_id} src={p.cover.thumbnail_url} size="max" label="" />}
               </div>
             ))}
           </section>

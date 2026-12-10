@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import EmceeProfile from './EmceeProfile.jsx';
 
-function EmceeRow({ emcee, picked, onPick, onSaved, onError }) {
+function EmceeRow({ emcee, picked, onPick, onSaved, onError, onEdit }) {
   const [name, setName] = useState(emcee.display_name);
   const [busy, setBusy] = useState(false);
   const dirty = name.trim() !== emcee.display_name;
@@ -27,6 +28,7 @@ function EmceeRow({ emcee, picked, onPick, onSaved, onError }) {
       </td>
       <td className="num">{emcee.battles}</td>
       <td className="aliases">{(emcee.aliases || []).filter((a) => a !== emcee.display_name).join(', ')}</td>
+      <td className="actions"><button className="small" onClick={() => onEdit(emcee.id)}>Profile</button></td>
     </tr>
   );
 }
@@ -38,6 +40,7 @@ export default function Emcees({ onAuthError }) {
   const [picked, setPicked] = useState([]);
   const [keepId, setKeepId] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const flash = (text, kind = 'ok') => {
     setNotice({ text, kind });
@@ -78,6 +81,15 @@ export default function Emcees({ onAuthError }) {
     }
   }
 
+  if (editing) {
+    return (
+      <>
+        {notice && <div className={`notice ${notice.kind}`}>{notice.text}</div>}
+        <EmceeProfile emceeId={editing} onBack={() => { setEditing(null); load(); }} onError={onError} flash={flash} />
+      </>
+    );
+  }
+
   return (
     <section>
       <div className="filters">
@@ -105,7 +117,7 @@ export default function Emcees({ onAuthError }) {
 
       <table className="list">
         <thead>
-          <tr><th className="check" /><th>Name</th><th className="num">Battles</th><th>Other spellings</th></tr>
+          <tr><th className="check" /><th>Name</th><th className="num">Battles</th><th>Other spellings</th><th /></tr>
         </thead>
         <tbody>
           {list.map((e) => (
@@ -116,6 +128,7 @@ export default function Emcees({ onAuthError }) {
               onPick={onPick}
               onSaved={(m) => { flash(m); load(); }}
               onError={onError}
+              onEdit={setEditing}
             />
           ))}
         </tbody>

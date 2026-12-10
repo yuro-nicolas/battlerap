@@ -83,6 +83,14 @@ async function validate(body) {
         payload: { name, date, league_id: leagueId, venue: text(body.venue, 160), city: text(body.city, 120), source_url: httpsLink(body.source_url), card, note },
       };
     }
+    case 'removal': {
+      const page = text(body.page, 300);
+      if (!page) throw new HttpError(400, 'Say which page or photo it is about');
+      if (!note) throw new HttpError(400, 'Say what should be removed and why');
+      const contact = text(body.contact, 200);
+      if (!contact) throw new HttpError(400, 'Leave a way to reach you, so we can confirm');
+      return { type: 'removal', payload: { kind: 'removal', page, note } };
+    }
     case 'other': {
       if (!note) throw new HttpError(400, 'Write what should change');
       const battleId = body.battle_id ? Number(body.battle_id) : null;
@@ -100,6 +108,8 @@ export function publicSubmissionsRouter() {
     // Hidden field only bots fill in. Pretend it worked so they don't adapt.
     if (body.website) return res.status(201).json({ ok: true });
     const hash = ipHash(req.ip);
+    // The spam-limit code is only needed for a day; clear older ones.
+    await query(`UPDATE submissions SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < now() - interval '1 day'`);
     const { rows: [recent] } = await query(
       `SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS hour, count(*)::int AS day
        FROM submissions WHERE ip_hash = $1 AND created_at > now() - interval '1 day'`, [hash]);

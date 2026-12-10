@@ -196,6 +196,24 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Emcee profiles
+
+Admin, **Emcees** tab, **Profile** on any row: add a photo (drag and zoom to crop it square; it's resized to 600 × 600 in the browser and stored in the database, about 30–60 KB each), a photo credit, a bio, a hometown, the year they started battling, and links to their Facebook, Instagram, YouTube, Spotify, TikTok and X. Profiles show the photo on the emcee page, on emcee cards, in head to head and in link previews. Merging a duplicate keeps whichever profile details only the duplicate had.
+
+Use photos you're allowed to share (a league's promo photo, or one the emcee sent) and credit them.
+
+## Launch checklist
+
+The site already has: gzip compression, security headers, real 404 pages (so search engines drop dead links), `robots.txt`, a `sitemap.xml` of every battle, emcee, league, tournament and event, an icon for browser tabs and phone home screens, and an About page with a removal-request form (requests land in the Inbox).
+
+Things only you can do:
+
+1. **Admin password online**: make sure `ADMIN_PASSWORD_HASH` (and `JWT_SECRET`) are set on Render, then log in at `/admin` on the live site to confirm.
+2. **GitHub Actions secrets**: `DATABASE_URL` and `YOUTUBE_API_KEY`, so new battles keep arriving every 2 hours.
+3. **Fill in the basics**: league hometowns (Leagues tab), a few events, and photos and bios for the best-known emcees.
+4. **Search engines**: add the site to Google Search Console and submit `https://<your site>/sitemap.xml`.
+5. **Optional**: a custom domain (set `PUBLIC_URL` to it on Render), and Render's paid plan if the free plan's sleep (about 30–60 seconds to wake after 15 idle minutes) gets in the way.
+
 ## Leagues map
 
 The Leagues page opens with an interactive map of the Philippines: each league sits on its hometown. Scroll the mouse wheel or trackpad over the map, pinch, double-click or use + and − to zoom, and drag to move (with a little momentum), or jump to Luzon, Central Luzon & Manila, Visayas or Mindanao. Tap a pin (or a league in the list beside it) to see the leagues based there.

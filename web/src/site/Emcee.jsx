@@ -1,6 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BattleCard, Status, Thumb, compact, n, useApi, useTitle, year } from './shared.jsx';
 
+const LINKS = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['x', 'X']];
+
 export default function Emcee() {
   const { slug } = useParams();
   const state = useApi(`/emcees/${slug}`);
@@ -39,8 +41,20 @@ export default function Emcee() {
         <div className="profile-bg" aria-hidden="true">
           {latest && <Thumb videoId={latest.youtube_video_id} src={latest.thumbnail_url} size="max" label="" />}
         </div>
-        <div className="profile-body">
+        <div className={e.photo_url ? 'profile-body has-photo' : 'profile-body'}>
+          {e.photo_url && (
+            <figure className="profile-photo">
+              <img src={e.photo_url} alt={e.name} />
+              {e.photo_credit && <figcaption>Photo: {e.photo_credit}</figcaption>}
+            </figure>
+          )}
+          <div className="profile-main">
           <h1 className="profile-name">{e.name}</h1>
+          {(e.hometown || e.active_since) && (
+            <p className="profile-origin">
+              {[e.hometown && `From ${[e.hometown, e.region].filter(Boolean).join(', ')}`, e.active_since && `Battling since ${e.active_since}`].filter(Boolean).join('. ')}
+            </p>
+          )}
           {e.aliases?.length > 0 && <p className="aliases">Also written as {e.aliases.join(', ')}</p>}
           <p className="fix-links">
             <Link to={`/compare?a=${e.slug}${e.opponents[0] ? `&b=${e.opponents[0].slug}` : ''}`}>Compare with another emcee</Link>
@@ -73,6 +87,15 @@ export default function Emcee() {
               {stats.leagues.map((l) => <span key={l.slug} className="pill">{l.name} <span>{n(l.battles)}</span></span>)}
             </p>
           )}
+          {e.bio && <div className="profile-bio">{e.bio.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>}
+          {Object.keys(e.links || {}).length > 0 && (
+            <p className="profile-links">
+              {LINKS.filter(([k]) => e.links[k]).map(([k, label]) => (
+                <a key={k} href={e.links[k]} target="_blank" rel="noreferrer me">{label}</a>
+              ))}
+            </p>
+          )}
+          </div>
         </div>
       </header>
 

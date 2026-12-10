@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const TABS = [['pending', 'To review'], ['approved', 'Accepted'], ['rejected', 'Dismissed']];
-const KIND = { event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
+const KIND = { removal: 'Removal request', event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
 const kindOf = (s) => (s.type === 'correction' ? s.payload.kind : s.type);
 
 const ytLink = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -41,7 +41,7 @@ function Item({ sub, leagues, onDone, onError }) {
     }
   }
 
-  const acceptLabel = { event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
+  const acceptLabel = { removal: 'Mark done', event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
   return (
     <li className="inbox-item">
       <header className="inbox-head">
@@ -127,6 +127,13 @@ function Item({ sub, leagues, onDone, onError }) {
             {' '}should be{' '}
             {pending ? <input className="name" value={edits.new_name} onChange={set('new_name')} /> : <strong>{p.new_name}</strong>}
           </p>
+        </div>
+      )}
+
+      {kind === 'removal' && (
+        <div className="inbox-body">
+          <p>About: {/^https?:\/\//.test(p.page) || p.page.startsWith('/') ? <a href={p.page} target="_blank" rel="noreferrer">{p.page}</a> : p.page}</p>
+          <p className="muted">Make the change yourself (remove the photo, edit the profile, hide the battle), then mark it done.</p>
         </div>
       )}
 

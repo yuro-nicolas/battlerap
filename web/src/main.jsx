@@ -14,6 +14,7 @@ import Search from './site/Search.jsx';
 import Submit from './site/Submit.jsx';
 import Compare from './site/Compare.jsx';
 import Events from './site/Events.jsx';
+import About from './site/About.jsx';
 import Event from './site/Event.jsx';
 
 const MapPage = lazy(() => import('./site/MapPage.jsx'));
@@ -38,6 +39,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="submit" element={<Submit />} />
           <Route path="compare" element={<Compare />} />
           <Route path="events" element={<Events />} />
+          <Route path="about" element={<About />} />
           <Route path="events/:slug" element={<Event />} />
           <Route path="map" element={<Suspense fallback={<p className="status narrow-top">Loading the map…</p>}><MapPage /></Suspense>} />
           <Route path="*" element={<NotFound />} />

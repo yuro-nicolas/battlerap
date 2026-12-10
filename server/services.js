@@ -215,6 +215,17 @@ export async function mergeEmcees(client, keepId, mergeId) {
   }
   const moved = await client.query('UPDATE battle_participants SET emcee_id = $1 WHERE emcee_id = $2', [keepId, mergeId]);
   await client.query('UPDATE emcee_aliases SET emcee_id = $1 WHERE emcee_id = $2', [keepId, mergeId]);
+  // Keep any profile details only the duplicate had.
+  await client.query(
+    `UPDATE emcees k SET bio = coalesce(k.bio, d.bio), hometown = coalesce(k.hometown, d.hometown),
+            region = coalesce(k.region, d.region), lat = coalesce(k.lat, d.lat), lng = coalesce(k.lng, d.lng),
+            active_since = coalesce(k.active_since, d.active_since), links = d.links || k.links,
+            photo_credit = CASE WHEN k.photo_version = 0 THEN d.photo_credit ELSE k.photo_credit END,
+            photo_version = CASE WHEN k.photo_version = 0 THEN d.photo_version ELSE k.photo_version END
+     FROM emcees d WHERE k.id = $1 AND d.id = $2`, [keepId, mergeId]);
+  await client.query(
+    `UPDATE emcee_photos SET emcee_id = $1 WHERE emcee_id = $2 AND NOT EXISTS (SELECT 1 FROM emcee_photos WHERE emcee_id = $1)`,
+    [keepId, mergeId]);
   await client.query('DELETE FROM emcees WHERE id = $1', [mergeId]);
   await audit(client, 'merge', 'emcee', keepId, { merged: merge }, { kept: keep.display_name, battles_moved: moved.rowCount });
   return { battlesMoved: moved.rowCount };
@@ -633,4 +644,80 @@ export async function deleteEvent(client, eventId) {
   const { rows } = await client.query('DELETE FROM events WHERE id = $1 RETURNING name, date', [eventId]);
   if (!rows.length) throw new HttpError(404, 'Event not found');
   await audit(client, 'delete_event', 'event', eventId, rows[0], null);
+}
+
+export const LINK_KINDS = ['facebook', 'instagram', 'youtube', 'spotify', 'tiktok', 'x'];
+
+/** Saves an emcee's bio, hometown, active-since year and links. */
+export async function saveEmceeProfile(client, emceeId, input) {
+  const text = (v, max) => {
+    const s = String(v ?? '').trim();
+    if (s.length > max) throw new HttpError(400, `Keep it under ${max} characters`);
+    return s || null;
+  };
+  const { rows } = await client.query('SELECT bio, hometown, links FROM emcees WHERE id = $1 FOR UPDATE', [emceeId]);
+  if (!rows.length) throw new HttpError(404, 'Emcee not found');
+
+  const since = input.active_since ? Number(input.active_since) : null;
+  if (since !== null && (!Number.isInteger(since) || since < 1990 || since > new Date().getFullYear())) {
+    throw new HttpError(400, 'Active since should be a year like 2012');
+  }
+
+  const town = text(input.hometown, 120);
+  let place = null;
+  const typed = input.lat !== '' && input.lat != null && input.lng !== '' && input.lng != null;
+  if (typed) {
+    const lat = Number(input.lat), lng = Number(input.lng);
+    if (!(lat >= 4 && lat <= 22 && lng >= 114 && lng <= 128)) throw new HttpError(400, 'Those coordinates are outside the Philippines');
+    if (!town) throw new HttpError(400, 'Add the town’s name too');
+    place = { name: town.split(',')[0].trim(), province: text(input.region, 80) ?? findPlace(town)?.province ?? null, lat, lng };
+  } else if (town) {
+    // Unknown towns are fine for a profile: they just don't get a map spot.
+    const known = findPlace(town);
+    place = known ?? { name: town.split(',')[0].trim(), province: text(input.region, 80) ?? (town.split(',')[1]?.trim() || null), lat: null, lng: null };
+  }
+
+  const links = {};
+  for (const kind of LINK_KINDS) {
+    const v = text(input.links?.[kind], 300);
+    if (!v) continue;
+    if (!/^https:\/\/\S+$/.test(v)) throw new HttpError(400, `The ${kind === 'x' ? 'X' : kind[0].toUpperCase() + kind.slice(1)} link must start with https://`);
+    links[kind] = v;
+  }
+
+  const bio = text(input.bio, 1500);
+  await client.query(
+    `UPDATE emcees SET bio = $2, hometown = $3, region = $4, lat = $5, lng = $6, active_since = $7, links = $8, photo_credit = $9 WHERE id = $1`,
+    [emceeId, bio, place?.name ?? null, place?.province ?? null, place?.lat ?? null, place?.lng ?? null, since, links, text(input.photo_credit, 160)],
+  );
+  await audit(client, 'edit_profile', 'emcee', emceeId, { bio: rows[0].bio, hometown: rows[0].hometown }, { bio, hometown: place?.name ?? null });
+}
+
+const IMAGE_TYPES = [
+  ['image/webp', (b) => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP'],
+  ['image/jpeg', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
+  ['image/png', (b) => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))],
+];
+
+/** Stores an emcee's photo (already cropped and resized in the browser). */
+export async function saveEmceePhoto(client, emceeId, buffer) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, 'Choose a photo');
+  if (buffer.length > 1024 * 1024) throw new HttpError(400, 'That photo is too big. Keep it under 1 MB');
+  const mime = IMAGE_TYPES.find(([, test]) => test(buffer))?.[0];
+  if (!mime) throw new HttpError(400, 'Use a JPG, PNG or WebP photo');
+  const { rows } = await client.query('UPDATE emcees SET photo_version = photo_version + 1 WHERE id = $1 RETURNING photo_version, slug', [emceeId]);
+  if (!rows.length) throw new HttpError(404, 'Emcee not found');
+  await client.query(
+    `INSERT INTO emcee_photos (emcee_id, mime, image) VALUES ($1, $2, $3)
+     ON CONFLICT (emcee_id) DO UPDATE SET mime = EXCLUDED.mime, image = EXCLUDED.image, updated_at = now()`,
+    [emceeId, mime, buffer],
+  );
+  await audit(client, 'set_photo', 'emcee', emceeId, null, { bytes: buffer.length, mime });
+  return { photo_url: `/media/emcees/${rows[0].slug}?v=${rows[0].photo_version}` };
+}
+
+export async function removeEmceePhoto(client, emceeId) {
+  const { rowCount } = await client.query('DELETE FROM emcee_photos WHERE emcee_id = $1', [emceeId]);
+  await client.query('UPDATE emcees SET photo_version = 0, photo_credit = NULL WHERE id = $1', [emceeId]);
+  if (rowCount) await audit(client, 'remove_photo', 'emcee', emceeId, null, null);
 }
