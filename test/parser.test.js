@@ -118,3 +118,9 @@ test('Sound Check videos are never battles, even with "vs" in the title', () => 
   ]) assert.deepEqual(parseTitle(t), { status: 'not_battle' }, t);
   assert.equal(parseTitle('FlipTop - Soundwave vs Checkmate').status, 'parsed'); // names that merely contain the words
 });
+
+test('an "@ event" ending is not part of the second name', () => {
+  assert.deepEqual(parseTitle('FlipTop - Sixth Threat vs Poison13 @ Isabuhay 2019 Semi-Finals').sides, [['Sixth Threat'], ['Poison13']]);
+  assert.deepEqual(parseTitle('FlipTop - Alpha vs Bravo @Isabuhay').sides, [['Alpha'], ['Bravo']]);
+  assert.deepEqual(parseTitle('FlipTop - Alpha vs Bravo@Ahon 9').sides, [['Alpha'], ['Bravo']]);
+});

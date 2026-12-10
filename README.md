@@ -67,6 +67,15 @@ npm run remove-non-battles          # shows what it would remove
 npm run remove-non-battles -- --yes # removes them
 ```
 
+## Fix battles approved with misread names
+
+When the parser gets better, re-read already-approved battles and repair names that had an ending glued on (e.g. "Poison13 @ Isabuhay 2019 Semi-Finals" → "Poison13"). Names you corrected by hand are never touched.
+
+```bash
+npm run fix-approved          # shows what it would fix
+npm run fix-approved -- --yes # fixes them
+```
+
 ## Re-run the parser
 
 After the parser or a league's title pattern changes, re-read every video you haven't approved or rejected yet:

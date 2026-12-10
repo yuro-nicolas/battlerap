@@ -318,3 +318,36 @@ test('remove-non-battles takes approved Sound Check videos off the site', { skip
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM battles WHERE video_id = $1`, [rows[0].id])).rows[0].n, 0);
   assert.equal((await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name IN ('Soundy', 'Checky')`)).rows[0].n, 0);
 });
+
+test('fix-approved repairs glued-on names but never overwrites names fixed by hand', { skip }, async () => {
+  const insert = async (yt, title, sides) => (await db.query(
+    `INSERT INTO videos (youtube_video_id, source_id, title, published_at, parse_status, parsed_json)
+     VALUES ($1, 1, $2, '2019-06-01', 'parsed', $3) RETURNING id`,
+    [yt, title, { format: '1v1', sides: sides.map((s) => s.map((name) => ({ name }))) }],
+  )).rows[0].id;
+  // Approved before the parser fix, with the event glued on.
+  const glued = await insert('fx1', 'FlipTop - Sixth Threat vs Poison13 @ Isabuhay 2019 Semi-Finals', [['Sixth Threat'], ['Poison13 @ Isabuhay 2019 Semi-Finals']]);
+  await api('POST', `/api/admin/videos/${glued}/approve`);
+  // Poison13 already has a clean profile from another battle.
+  const other = await insert('fx2', 'FlipTop - Poison13 vs Someone', [['Poison13'], ['Someone']]);
+  await api('POST', `/api/admin/videos/${other}/approve`);
+  // A battle whose names were corrected by hand at approval: must stay as is.
+  const manual = await insert('fx3', 'FlipTop - Wrongname vs Other', [['Wrongname'], ['Other']]);
+  await api('POST', `/api/admin/videos/${manual}/approve`, { sides: [['Rightname'], ['Other']] });
+
+  const { execFileSync } = await import('node:child_process');
+  const run = (args) => execFileSync(process.execPath, ['scripts/fix-approved.js', ...args], { env: { ...process.env, DATABASE_URL: DB }, encoding: 'utf8' });
+  const dry = run([]);
+  assert.match(dry, /1 battles would be fixed/);
+  assert.match(run(['--yes']), /Fixed 1 of 1/);
+
+  const names = async (videoId) => (await db.query(
+    `SELECT e.display_name FROM battles b JOIN battle_participants bp ON bp.battle_id = b.id JOIN emcees e ON e.id = bp.emcee_id
+     WHERE b.video_id = $1 ORDER BY bp.side`, [videoId])).rows.map((r) => r.display_name);
+  assert.deepEqual(await names(glued), ['Sixth Threat', 'Poison13']);
+  assert.deepEqual(await names(manual), ['Rightname', 'Other']);
+  const junk = await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name LIKE '%@%'`);
+  assert.equal(junk.rows[0].n, 0); // the glued profile is gone
+  const poison = await db.query(`SELECT count(*)::int AS n FROM emcees WHERE display_name = 'Poison13'`);
+  assert.equal(poison.rows[0].n, 1); // joined the existing profile
+});

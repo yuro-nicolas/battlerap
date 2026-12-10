@@ -46,7 +46,8 @@ export function formatFor(sides) {
 }
 
 function stripSuffixes(title) {
-  let t = title.split(/\s+(?:\||\/\/|•)\s+/)[0];
+  // Cut at " | ", " // ", " • " and " @ " (an event: "A vs B @ Isabuhay 2019 Semi-Finals").
+  let t = title.split(/\s+(?:\||\/\/|•)\s+|\s*@/)[0];
   // Drop trailing hashtags such as "#motus #rapbattle".
   t = t.replace(/(\s*#[\p{L}\p{N}_]+)+\s*$/u, '');
   // Drop trailing (…) or […] groups such as "(Ahon 15)" or "[Full Battle]".
