@@ -41,6 +41,10 @@ export default function Battle() {
               {b.result_source_url && <a href={b.result_source_url} target="_blank" rel="noreferrer">Source</a>}
             </p>
           )}
+          <p className="fix-links">
+            {!b.winner_side && b.sides.length >= 2 && <Link to={`/submit?type=result&battle=${b.id}`}>Know who won?</Link>}
+            <Link to={`/submit?type=other&battle=${b.id}`}>Report a problem</Link>
+          </p>
           {b.youtube_video_id && (
             <a className="btn ghost small" href={`https://www.youtube.com/watch?v=${b.youtube_video_id}`} target="_blank" rel="noreferrer">
               Open on YouTube

@@ -82,8 +82,28 @@ export async function getVideos(ids) {
         thumbnailUrl: (thumbs.high || thumbs.medium || thumbs.default || {}).url || null,
         viewCount: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : null,
         durationSeconds: parseDuration(v.contentDetails?.duration),
+        channelId: v.snippet.channelId,
       });
     }
   }
   return out;
+}
+
+/** Video ID from a YouTube link (watch, youtu.be, shorts, live, embed) or a bare 11-character ID; null if none. */
+export function parseVideoId(input) {
+  const text = String(input ?? '').trim();
+  if (/^[\w-]{11}$/.test(text)) return text;
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') id = url.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = url.searchParams.get('v') || url.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/)?.[1] || null;
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
 }

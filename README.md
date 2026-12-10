@@ -196,6 +196,23 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Submissions from visitors
+
+Visitors can send things without an account:
+
+- **Missing battle** (/submit): a YouTube link, optionally the names and league.
+- **Who won**: "Know who won?" on a battle page without a result.
+- **Name fix**: "Fix this name" on an emcee page.
+- **Anything else**: "Report a problem" on a battle page, or the link in the footer.
+
+They land in the admin **Inbox** tab (the number shows how many are waiting). You can edit before accepting; accepting applies it right away:
+
+- a missing battle is fetched from YouTube and added (the league comes from the channel when it's one of your sources, otherwise from what you pick)
+- a result sets the winner, a name fix renames the emcee (their page address stays the same)
+- a message is just marked done
+
+Spam guards: a hidden field that only bots fill in, and a limit of 8 per hour and 30 per day per visitor. Visitors' IP addresses are never stored, only a one-way hash used for the limit.
+
 ## Link previews
 
 When a link is shared on Facebook, Messenger, Discord or X, the server fills in that page's title, description and picture (`server/meta.js`): battles show their thumbnail and matchup, emcees their battle count and leagues, leagues their description and banner, tournaments their champion. Pages without their own picture use `web/public/og.png`. Check a link with Facebook's Sharing Debugger (developers.facebook.com/tools/debug), which also refreshes Facebook's cached preview. Previews only work on the built site (`npm run build`, online), not in `npm run web`.

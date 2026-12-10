@@ -6,9 +6,10 @@ import Activity from './Activity.jsx';
 import Leagues from './Leagues.jsx';
 import Tournaments from './Tournaments.jsx';
 import Results from './Results.jsx';
+import Inbox from './Inbox.jsx';
 import './admin.css';
 
-const PAGES = { queue: 'Review queue', results: 'Results', emcees: 'Emcees', leagues: 'Leagues', tournaments: 'Tournaments', activity: 'Activity' };
+const PAGES = { queue: 'Review queue', inbox: 'Inbox', results: 'Results', emcees: 'Emcees', leagues: 'Leagues', tournaments: 'Tournaments', activity: 'Activity' };
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -53,6 +54,7 @@ export default function AdminApp() {
   const [user, setUser] = useState(undefined); // undefined = checking, null = logged out
   const [local, setLocal] = useState(false);
   const [page, setPage] = useState('queue');
+  const [inboxCount, setInboxCount] = useState(0);
 
   // Stable, so the pages' data loaders don't re-run on every render.
   const onAuthError = useCallback((err) => {
@@ -68,6 +70,10 @@ export default function AdminApp() {
     }
     robots.content = 'noindex';
   }, []);
+
+  useEffect(() => {
+    if (user) api('/admin/submissions/counts').then((c) => setInboxCount(c.pending || 0)).catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     api('/auth/me').then((me) => { setUser(me.username); setLocal(!!me.local); }).catch(() => setUser(null));
@@ -87,7 +93,9 @@ export default function AdminApp() {
         <strong className="brand">Battlerap</strong>
         <nav>
           {Object.entries(PAGES).map(([key, label]) => (
-            <button key={key} className={page === key ? 'tab active' : 'tab'} onClick={() => setPage(key)}>{label}</button>
+            <button key={key} className={page === key ? 'tab active' : 'tab'} onClick={() => setPage(key)}>
+              {label}{key === 'inbox' && inboxCount > 0 && <span className="count">{inboxCount}</span>}
+            </button>
           ))}
         </nav>
         {local
@@ -96,6 +104,7 @@ export default function AdminApp() {
       </header>
       <main className="content">
         {page === 'queue' && <Queue onAuthError={onAuthError} />}
+        {page === 'inbox' && <Inbox onAuthError={onAuthError} onCount={setInboxCount} />}
         {page === 'results' && <Results onAuthError={onAuthError} />}
         {page === 'emcees' && <Emcees onAuthError={onAuthError} />}
         {page === 'leagues' && <Leagues onAuthError={onAuthError} />}

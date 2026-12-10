@@ -4,9 +4,10 @@ import { pool } from '../src/db.js';
 import { normalizeAlias, formatFor } from '../src/parser.js';
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = null) {
     super(message);
     this.status = status;
+    this.extra = extra; // sent to the client alongside the message
   }
 }
 
@@ -87,7 +88,7 @@ function sidesFromParsed(parsed) {
  * Turns a staged video into a battle. `sides` overrides what the parser read,
  * e.g. [['Alpha'], ['Bravo']] or [['A', 'B'], ['C', 'D']].
  */
-export async function approveVideo(client, videoId, { sides: inputSides } = {}) {
+export async function approveVideo(client, videoId, { sides: inputSides, leagueId } = {}) {
   const { rows } = await client.query(
     `SELECT v.*, s.league_id FROM videos v LEFT JOIN sources s ON s.id = v.source_id
      WHERE v.id = $1 FOR UPDATE OF v`,
@@ -105,7 +106,7 @@ export async function approveVideo(client, videoId, { sides: inputSides } = {}) 
   const battle = await client.query(
     `INSERT INTO battles (league_id, title, format, battle_date, video_id)
      VALUES ($1, $2, $3, $4::date, $5) RETURNING id`,
-    [video.league_id, video.title, format, video.published_at, video.id],
+    [video.league_id ?? leagueId ?? null, video.title, format, video.published_at, video.id],
   );
   const battleId = battle.rows[0].id;
 

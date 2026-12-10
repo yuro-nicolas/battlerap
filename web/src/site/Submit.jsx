@@ -1,0 +1,169 @@
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { matchupText, useApi, useTitle } from './shared.jsx';
+
+const GENERAL = [
+  ['battle', 'Missing battle'],
+  ['other', 'Something else'],
+];
+
+const HEADINGS = {
+  battle: ['Send a missing battle', 'Know a battle that isn’t here yet? Paste its YouTube link.'],
+  result: ['Who won?', 'Pick the winner. Results are checked against the video or the league before they show up.'],
+  name: ['Fix a name', 'Spelled wrong, or the emcee goes by something else now? Tell us the right name.'],
+  other: ['Tell us what to fix', 'Wrong date, wrong league, a duplicate, anything else. Every message is read.'],
+};
+
+function Field({ label, hint, children }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export default function Submit() {
+  const [params, setParams] = useSearchParams();
+  const type = HEADINGS[params.get('type')] ? params.get('type') : 'battle';
+  const battleId = params.get('battle');
+  const emceeSlug = params.get('emcee');
+  const battle = useApi((type === 'result' || type === 'other') && battleId ? `/battles/${battleId}` : null);
+  const emcee = useApi(type === 'name' && emceeSlug ? `/emcees/${emceeSlug}` : null);
+  const leagues = useApi(type === 'battle' ? '/leagues' : null);
+  const [form, setForm] = useState({});
+  const [state, setState] = useState({ busy: false, error: '', sent: false, existing: null });
+  useTitle(HEADINGS[type][0]);
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const b = battle.data;
+  const e = emcee.data;
+  // A result or name fix needs to know which battle or emcee it's about.
+  const missingTarget = (type === 'result' && !battleId) || (type === 'name' && !emceeSlug);
+
+  async function send(ev) {
+    ev.preventDefault();
+    setState({ busy: true, error: '', sent: false, existing: null });
+    const body = { ...form, type, battle_id: battleId || undefined, emcee: emceeSlug || undefined, page: type === 'other' && !battleId ? window.location.href : undefined };
+    try {
+      const res = await fetch('/api/public/submissions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setState({ busy: false, error: data.error || 'That didn’t go through. Try again.', sent: false, existing: data.battleId ?? null });
+        return;
+      }
+      setState({ busy: false, error: '', sent: true, existing: null });
+    } catch {
+      setState({ busy: false, error: 'No connection. Check your internet and try again.', sent: false, existing: null });
+    }
+  }
+
+  const [title, intro] = HEADINGS[type];
+  if (state.sent) {
+    return (
+      <article className="submit narrow-top">
+        <h1 className="submit-title">Sent. Thank you.</h1>
+        <p className="submit-intro">It’s checked by hand before it shows up on the site, usually within a few days.</p>
+        <p className="submit-actions">
+          {b ? <Link className="btn primary small" to={`/battles/${b.id}`}>Back to the battle</Link>
+            : e ? <Link className="btn primary small" to={`/emcees/${e.slug}`}>Back to {e.name}</Link>
+              : <Link className="btn primary small" to="/">Back to home</Link>}
+          {type === 'battle' && (
+            <button className="btn ghost small" onClick={() => { setForm({}); setState({ busy: false, error: '', sent: false, existing: null }); }}>
+              Send another battle
+            </button>
+          )}
+        </p>
+      </article>
+    );
+  }
+
+  return (
+    <article className="submit narrow-top">
+      {!battleId && !emceeSlug && (
+        <nav className="submit-tabs" aria-label="What are you sending?">
+          {GENERAL.map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={type === key} className={type === key ? 'on' : ''}
+              onClick={() => { setParams({ type: key }, { replace: true }); setState({ busy: false, error: '', sent: false, existing: null }); }}>
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
+      <h1 className="submit-title">{title}</h1>
+      <p className="submit-intro">{intro}</p>
+
+      {missingTarget ? (
+        <p className="status">Open the {type === 'result' ? 'battle' : 'emcee'}’s page and use the link there.</p>
+      ) : (
+        <form className="submit-form" onSubmit={send}>
+          {b && <p className="submit-about">About <Link to={`/battles/${b.id}`}>{matchupText(b)}</Link></p>}
+
+          {type === 'battle' && (
+            <>
+              <Field label="YouTube link">
+                <input type="url" required value={form.url || ''} onChange={set('url')} placeholder="https://www.youtube.com/watch?v=…" inputMode="url" />
+              </Field>
+              <Field label="Who’s battling? (optional)" hint="Like “Emcee A vs Emcee B”. Use & for teams.">
+                <input value={form.names || ''} onChange={set('names')} maxLength={200} />
+              </Field>
+              <Field label="League (optional)">
+                <select value={form.league || ''} onChange={set('league')}>
+                  <option value="">Not sure, or not listed</option>
+                  {(leagues.data || []).map((l) => <option key={l.slug} value={l.slug}>{l.name}</option>)}
+                </select>
+              </Field>
+            </>
+          )}
+
+          {type === 'result' && b && (
+            <>
+              <fieldset className="field">
+                <legend className="field-label">Who won?</legend>
+                <div className="winner-pick">
+                  {b.sides.map((s, i) => (
+                    <label key={s.side} className={`pick side-${i % 2 ? 'b' : 'a'}${Number(form.winner_side) === s.side ? ' on' : ''}`}>
+                      <input type="radio" name="winner" required value={s.side} checked={Number(form.winner_side) === s.side} onChange={set('winner_side')} />
+                      {s.members.map((m) => m.name).join(' & ')}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <Field label="Proof link (optional)" hint="Leave empty if the judges announce it in the video. Otherwise link the league’s post.">
+                <input type="url" value={form.proof_url || ''} onChange={set('proof_url')} placeholder="https://" inputMode="url" />
+              </Field>
+            </>
+          )}
+
+          {type === 'name' && e && (
+            <>
+              <p className="submit-about">Shown now as <strong>{e.name}</strong></p>
+              <Field label="Correct name">
+                <input required value={form.new_name || ''} onChange={set('new_name')} maxLength={80} />
+              </Field>
+            </>
+          )}
+
+          <Field
+            label={type === 'other' ? 'What should change?' : 'Anything else? (optional)'}
+            hint={type === 'name' ? 'How do you know? A link to their page helps.' : null}
+          >
+            <textarea rows={type === 'other' ? 5 : 3} required={type === 'other'} value={form.note || ''} onChange={set('note')} maxLength={1000} />
+          </Field>
+          <Field label="Your name or Facebook (optional)" hint="Only used if there’s a question about what you sent.">
+            <input value={form.contact || ''} onChange={set('contact')} maxLength={200} autoComplete="name" />
+          </Field>
+          <input className="trap" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website || ''} onChange={set('website')} name="website" />
+
+          {state.error && (
+            <p className="form-error" role="alert">
+              {state.error}{state.existing && <> <Link to={`/battles/${state.existing}`}>Open it</Link></>}
+            </p>
+          )}
+          <button className="btn primary" disabled={state.busy}>{state.busy ? 'Sending…' : 'Send'}</button>
+        </form>
+      )}
+    </article>
+  );
+}

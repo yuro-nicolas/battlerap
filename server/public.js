@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { query } from '../src/db.js';
 import { HttpError } from './services.js';
+import { publicSubmissionsRouter } from './submissions.js';
 import { normalizeAlias } from '../src/parser.js';
 
 const PAGE = 30;
@@ -76,6 +77,7 @@ const roundLabel = (round) => (round === 1 ? 'Final' : round === 2 ? 'Semifinals
 
 export function publicRouter() {
   const r = Router();
+  r.use(publicSubmissionsRouter());
 
   r.get('/home', async (req, res) => {
     const [stats, latest, top, leagues, rows] = await Promise.all([

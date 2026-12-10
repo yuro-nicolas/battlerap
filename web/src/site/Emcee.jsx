@@ -42,6 +42,7 @@ export default function Emcee() {
         <div className="profile-body">
           <h1 className="profile-name">{e.name}</h1>
           {e.aliases?.length > 0 && <p className="aliases">Also written as {e.aliases.join(', ')}</p>}
+          <p className="fix-links"><Link to={`/submit?type=name&emcee=${e.slug}`}>Fix this name</Link></p>
           <dl className="facts">
             <div><dt>Battles</dt><dd>{n(stats.battles)}</dd></div>
             {span && <div><dt>Active</dt><dd>{span}</dd></div>}

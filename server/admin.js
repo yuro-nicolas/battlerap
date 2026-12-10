@@ -3,6 +3,7 @@ import { query } from '../src/db.js';
 import { getChannel, listUploads, getVideos } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
 import { collectSource } from '../src/collector.js';
+import { listSubmissions, acceptSubmission, dismissSubmission } from './submissions.js';
 import {
   tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult,
 } from './services.js';
@@ -346,6 +347,22 @@ export function adminRouter() {
   r.post('/battles/:id/result', async (req, res) => {
     const body = req.body ?? {};
     res.json(await tx((c) => setBattleResult(c, id(req.params.id), { winnerSide: body.winner_side ?? null, sourceUrl: body.source_url })));
+  });
+
+  // Inbox of community submissions.
+  r.get('/submissions/counts', async (req, res) => {
+    const { rows } = await query(`SELECT status, count(*)::int AS n FROM submissions GROUP BY status`);
+    res.json(Object.fromEntries(rows.map((r) => [r.status, r.n])));
+  });
+  r.get('/submissions', async (req, res) => {
+    const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
+    res.json(await listSubmissions(status));
+  });
+  r.post('/submissions/:id/accept', async (req, res) => {
+    res.json(await acceptSubmission(id(req.params.id), req.body ?? {}));
+  });
+  r.post('/submissions/:id/dismiss', async (req, res) => {
+    res.json(await dismissSubmission(id(req.params.id), req.body?.note));
   });
 
   r.get('/audit', async (req, res) => {
