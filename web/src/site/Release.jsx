@@ -39,9 +39,9 @@ export default function Release() {
           <p className="release-by">by <Credits list={r.artists} /></p>
           <div className="crew-actions">
             {queue.length > 0 && (
-              <button type="button" className="btn primary" onClick={() => p.play(queue)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-                {nowHere ? 'Play again' : queue.length === 1 && !r.tracks.length ? 'Play album' : 'Play'}
+              <button type="button" className="btn primary" onClick={() => (nowHere ? p.toggle() : p.play(queue))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">{nowHere && p.playing ? <path d="M7 5h4v14H7zm6 0h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
+                {nowHere ? (p.playing ? 'Pause' : 'Resume') : queue.length === 1 && !r.tracks.length ? 'Play album' : 'Play'}
               </button>
             )}
             {r.spotify_url && <a className="btn ghost small" href={r.spotify_url} target="_blank" rel="noreferrer">Open in Spotify</a>}
@@ -61,7 +61,7 @@ export default function Release() {
               return (
                 <li key={t.position} className={playingThis ? 'on' : ''}>
                   {qi >= 0 ? (
-                    <button type="button" className="track-play" onClick={() => p.play(queue, qi)} aria-label={`Play ${t.title}`}>
+                    <button type="button" className="track-play" onClick={() => (playingThis ? p.toggle() : p.play(queue, qi))} aria-label={`${playingThis && p.playing ? 'Pause' : 'Play'} ${t.title}`}>
                       <span className="track-no">{t.position}</span>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
                     </button>

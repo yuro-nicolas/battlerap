@@ -1343,3 +1343,24 @@ button.pill:hover { border-color: var(--text); }
   .music-player.big { grid-template-columns: 1fr; align-content: start; left: 0; right: 0; bottom: 0; top: 0; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); gap: 18px; }
   .music-player.big .deck { width: min(100%, 520px); }
 }
+
+/* Record as a play/pause button; no tonearm on the small record, so it never covers the title */
+.music-player .vinyl.md .tonearm { display: none; }
+.vinyl-btn { position: relative; }
+.vinyl-state {
+  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(0, 0, 0, 0.72); color: #fff; opacity: 0; transition: opacity 0.15s;
+}
+.music-player:not(.big) .vinyl-btn .vinyl-state { margin-top: -30px; } /* the record sits partly above the card */
+.vinyl-state svg { width: 14px; height: 14px; fill: currentColor; }
+.vinyl-btn:hover .vinyl-state, .vinyl-btn:focus-visible .vinyl-state { opacity: 1; }
+@media (hover: none) { .vinyl-btn .vinyl-state { opacity: 0.85; } }
+.deck-btn { display: block; width: 100%; padding: 0; justify-self: center; cursor: pointer; border-radius: 18px; }
+.deck-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; }
+.music-player.big .deck-btn { width: min(100%, 680px, calc((100vh - 120px) * 1.18)); }
+.music-player.big .deck-btn .deck { width: 100%; }
+/* Pointing at Spotify's own play button */
+.music-player.nudge .player-embed.spotify { box-shadow: 0 0 0 3px var(--yellow); animation: nudge 0.6s ease-in-out 3; }
+.music-player.nudge .player-hint { color: var(--yellow); font-weight: 700; }
+@keyframes nudge { 50% { box-shadow: 0 0 0 7px rgba(255, 230, 0, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .music-player.nudge .player-embed.spotify { animation: none; } }

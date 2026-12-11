@@ -73,6 +73,8 @@ export function PlayerProvider({ children }) {
   const [big, setBig] = useState(false); // the full turntable view
   const [progress, setProgress] = useState({ position: 0, duration: 0 }); // milliseconds, for the tonearm
   const pausers = useRef(new Set()); // how the active embeds pause
+  const controls = useRef(null); // { toggle } from the active embed
+  const [nudge, setNudge] = useState(0); // bumps to point the listener at Spotify's play button
 
   const play = useCallback((items, start = 0) => {
     if (!items?.length) return;
@@ -90,10 +92,14 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress,
+    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress, controls, nudge,
     play: (items, start) => { setDocked(false); play(items, start); },
+    // Pause or resume what's loaded. Spotify can be paused from here, but resuming has to happen
+    // in Spotify's own player (or it plays a preview), so that just points at its button.
+    toggle: () => { setDocked(false); controls.current?.toggle(); },
+    pointAtSpotify: () => setNudge((n) => n + 1),
     next, prev, close, setIndex, setPlaying, setOpen, setDocked, pauseForVideo, setBig, setProgress,
-  }), [queue, index, playing, open, docked, big, progress, play, next, prev, close, pauseForVideo]);
+  }), [queue, index, playing, open, docked, big, progress, nudge, play, next, prev, close, pauseForVideo]);
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
 
@@ -170,8 +176,9 @@ export function VinylPlayer() {
       getSpotify().then((api) => {
         if (cancelled) return;
         if (sp.current) {
+          // Load only: starting Spotify from code gets a preview even for logged-in listeners,
+          // so the listener presses play in Spotify's own player.
           sp.current.loadUri(current.spotify);
-          sp.current.play();
           return;
         }
         const host = document.createElement('div'); // the embed replaces this element, not one React owns
@@ -179,7 +186,6 @@ export function VinylPlayer() {
         api.createController(host, { uri: current.spotify, width: '100%', height: 80 }, (ctrl) => {
           sp.current = ctrl;
           p.pausers.current.add(() => ctrl.pause());
-          ctrl.addListener('ready', () => ctrl.play());
           ctrl.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data;
             p.setPlaying(!isPaused);
@@ -228,6 +234,27 @@ export function VinylPlayer() {
     yt.current?.stopVideo?.();
   }, [current]);
 
+  // What "pause / resume" means for the source that's playing.
+  p.controls.current = {
+    toggle: () => {
+      if (source === 'youtube') {
+        const y = yt.current;
+        if (!y?.getPlayerState) return;
+        if (y.getPlayerState() === 1) y.pauseVideo(); else y.playVideo();
+      } else if (source === 'spotify') {
+        if (playing) sp.current?.pause?.();
+        else p.pointAtSpotify();
+      }
+    },
+  };
+  const [nudging, setNudging] = useState(false);
+  useEffect(() => {
+    if (!p.nudge) return undefined;
+    setNudging(true);
+    const t = setTimeout(() => setNudging(false), 2400);
+    return () => clearTimeout(t);
+  }, [p.nudge]);
+
   // YouTube doesn't announce its position, so ask it once a second while it plays.
   useEffect(() => {
     if (source !== 'youtube' || !playing) return undefined;
@@ -250,7 +277,7 @@ export function VinylPlayer() {
 
   if (!current) return null;
   return (
-    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
+    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}${nudging ? ' nudge' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
       {p.docked && (
         <button type="button" className="player-resume" onClick={() => p.setDocked(false)}>
           <Vinyl cover={current.cover} size="sm" />
@@ -258,12 +285,21 @@ export function VinylPlayer() {
           <span className="resume-word">Show</span>
         </button>
       )}
-      {p.big && <Turntable cover={current.cover} spinning={playing} progress={p.progress} />}
+      {p.big && (
+        <button type="button" className="deck-btn" onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'}>
+          <Turntable cover={current.cover} spinning={playing} progress={p.progress} />
+        </button>
+      )}
       <div className="player-side">
       {p.big && <p className="np-label">Now playing{queue.length > 1 ? `, track ${index + 1} of ${queue.length}` : ''}</p>}
       <div className="player-top">
-        <button type="button" className="vinyl-btn" onClick={() => p.setBig(true)} aria-label="Open the turntable">
+        <button type="button" className="vinyl-btn" onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing}>
           <Vinyl cover={current.cover} spinning={playing} />
+          <span className="vinyl-state" aria-hidden="true">
+            {playing
+              ? <svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" /></svg>
+              : <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>}
+          </span>
         </button>
         <div className="player-now">
           <Link to={current.href} className="player-title">{current.title}</Link>
@@ -299,7 +335,11 @@ export function VinylPlayer() {
       )}
       <div className={`player-embed spotify${source === 'spotify' ? '' : ' off'}`}><div ref={spEl} /></div>
       <div className={`player-embed youtube${source === 'youtube' ? '' : ' off'}`}><div ref={ytEl} /></div>
-      {source === 'spotify' && !playing && <p className="player-hint">Press play in the Spotify player. Log in to Spotify in this browser for full songs.</p>}
+      {source === 'spotify' && !playing && (
+        <p className="player-hint">
+          {nudging ? 'Press the play button in the Spotify player above.' : 'Press play in the Spotify player. Full songs need Spotify Premium, logged in on this browser (on a computer); others hear previews.'}
+        </p>
+      )}
       {(open || p.big) && queue.length > 1 && (
         <ol className="player-queue">
           {queue.map((q, i) => (
@@ -323,15 +363,17 @@ export function PlayRelease({ release, label = 'Play', className = '' }) {
   const [busy, setBusy] = useState(false);
   const isCurrent = p.current?.href === `/releases/${release.slug}`;
   if (release.playable === 0 && !release.spotify_url && !release.tracks) return null;
+  const pausing = isCurrent && p.playing;
   return (
     <button
       type="button"
-      className={`play-btn ${className}${isCurrent && p.playing ? ' on' : ''}`}
+      className={`play-btn ${className}${pausing ? ' on' : ''}`}
       disabled={busy}
-      aria-label={`${label}: ${release.title}`}
+      aria-label={`${pausing ? 'Pause' : isCurrent ? 'Resume' : label || 'Play'}: ${release.title}`}
       onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (isCurrent) { p.toggle(); return; }
         let rel = release;
         if (!rel.tracks) {
           setBusy(true);
@@ -340,8 +382,8 @@ export function PlayRelease({ release, label = 'Play', className = '' }) {
         p.play(releaseQueue(rel));
       }}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-      {label && <span>{label}</span>}
+      <svg viewBox="0 0 24 24" aria-hidden="true">{pausing ? <path d="M7 5h4v14H7zm6 0h4v14h-4z" /> : <path d="M8 5v14l11-7z" />}</svg>
+      {label && <span>{pausing ? 'Pause' : isCurrent ? 'Resume' : label}</span>}
     </button>
   );
 }
