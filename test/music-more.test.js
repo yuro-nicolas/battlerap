@@ -43,9 +43,10 @@ before(async () => {
         {
           id: 'r1', title: group === ALBUM ? 'Kings Road' : 'Street Tape', status: 'Official', date: '2019-05-01', 'artist-credit': credit,
           'release-group': { id: group, title: group === ALBUM ? 'Kings Road' : 'Street Tape', 'primary-type': 'Album', 'secondary-types': group === ALBUM ? [] : ['Mixtape/Street'], 'first-release-date': group === ALBUM ? '2019-05-01' : '2016' },
+          relations: group === ALBUM ? [{ type: 'free streaming', url: { resource: 'https://open.spotify.com/album/4kingsRoad' } }] : [],
           media: [{ position: 1, tracks: [
             { position: 1, title: 'Intro', 'artist-credit': credit },
-            { position: 2, title: 'Truce', 'artist-credit': [{ name: 'Apoc', joinphrase: ' feat. ' }, { name: 'Shernan', joinphrase: '' }] },
+            { position: 2, title: 'Truce', length: 215000, 'artist-credit': [{ name: 'Apoc', joinphrase: ' feat. ' }, { name: 'Shernan', joinphrase: '' }] },
           ] }],
         },
       ] });
@@ -98,6 +99,10 @@ test('MusicBrainz: search, list releases, import tracklists with features and co
   assert.equal(imp.status, 201, JSON.stringify(imp.body));
   assert.equal(imp.body.tracks, 2);
   assert.equal(imp.body.cover, true);
+  assert.equal(imp.body.spotify, true, 'takes the Spotify album link MusicBrainz lists');
+  const saved = (await req('GET', `/api/admin/music/releases/${imp.body.id}`)).body;
+  assert.equal(saved.spotify_url, 'https://open.spotify.com/album/4kingsRoad');
+  assert.deepEqual(saved.tracks.map((t) => t.length_ms), [null, 215000], 'keeps track lengths for YouTube matching');
   const rel = (await req('GET', `/api/public/releases/${imp.body.slug}`)).body;
   assert.equal(rel.year, 2019);
   assert.equal(rel.cover, `${process.env.COVERART_BASE}/release-group/${ALBUM}/front-500`);
@@ -105,6 +110,7 @@ test('MusicBrainz: search, list releases, import tracklists with features and co
 
   const tape = await req('POST', '/api/admin/music/mb/import', { group_id: NOCOVER });
   assert.equal(tape.body.cover, false, 'no cover when the archive has none');
+  assert.equal(tape.body.spotify, false);
   assert.equal((await req('POST', '/api/admin/music/mb/import', { group_id: ALBUM })).status, 409, 'not imported twice');
   assert.ok((await req('GET', `/api/admin/music/mb/artists/${ARTIST}/groups`)).body.every((g) => g.imported));
   assert.equal((await req('POST', '/api/admin/music/mb/import', { group_id: 'not-an-id' })).status, 400);

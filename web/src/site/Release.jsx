@@ -70,7 +70,7 @@ export default function Release() {
                     <span className="track-title">{t.title}</span>
                     {t.artists && <span className="track-artists"><Credits list={t.artists} /></span>}
                   </span>
-                  <span className="track-src">{t.spotify_url ? 'Spotify' : t.youtube_id ? 'YouTube' : ''}</span>
+                  <span className="track-src">{t.youtube_id ? 'Full song' : t.spotify_url ? 'Spotify' : ''}</span>
                 </li>
               );
             })}

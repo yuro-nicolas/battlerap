@@ -179,7 +179,10 @@ export function VinylPlayer() {
   const ended = useRef(false);
   const shrinkRef = useRef(null);
   const [preview, setPreview] = useState(false); // Spotify only gave a 30-second preview
-  const source = current ? (current.spotify ? 'spotify' : current.youtube ? 'youtube' : null) : null;
+  // YouTube first: it plays the full song for everyone. Spotify only gives full songs to
+  // Premium listeners logged in on a computer, so it's the fallback (and an "Open in Spotify" link).
+  const source = current ? (current.youtube ? 'youtube' : current.spotify ? 'spotify' : null) : null;
+  const spotifyLink = current?.spotify ? `https://open.spotify.com/${current.spotify.split(':').slice(1).join('/')}` : null;
 
   // Load the current item into the right player.
   useEffect(() => {
@@ -377,6 +380,9 @@ export function VinylPlayer() {
       )}
       <div className={`player-embed spotify${source === 'spotify' ? '' : ' off'}`}><div ref={spEl} /></div>
       <div className={`player-embed youtube${source === 'youtube' ? '' : ' off'}`}><div ref={ytEl} /></div>
+      {source === 'youtube' && spotifyLink && (
+        <a className="player-alt" href={spotifyLink} target="_blank" rel="noreferrer">Open in Spotify</a>
+      )}
       {source === 'spotify' && preview && (
         <p className="player-hint warn">
           Spotify is only playing a 30-second preview. Full songs need Spotify Premium, logged in on this browser, on a computer.

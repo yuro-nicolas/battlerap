@@ -44,7 +44,8 @@ function ImageBox({ title, current, saveUrl, onSaved, onRemove, onError, hint, d
 }
 
 function Rows({ items, setItems, blank, columns, head }) {
-  const set = (i, k, v) => setItems(items.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  // Changing a YouTube link by hand means it's no longer "found automatically".
+  const set = (i, k, v) => setItems(items.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'youtube_url' ? { youtube_auto: false } : {}) } : x)));
   const move = (i, d) => { const n = [...items]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; setItems(n); };
   return (
     <>
@@ -52,7 +53,12 @@ function Rows({ items, setItems, blank, columns, head }) {
       {items.map((it, i) => (
         <div key={i} className="item-row music" style={{ '--cols': columns.map((c) => c[2]).join(' ') }}>
           {head && <span className="rowno">{i + 1}</span>}
-          {columns.map(([k, label, , ph]) => <input key={k} value={it[k] ?? ''} onChange={(e) => set(i, k, e.target.value)} placeholder={ph} aria-label={label} />)}
+          {columns.map(([k, label, , ph]) => {
+            const input = <input key={k} value={it[k] ?? ''} onChange={(e) => set(i, k, e.target.value)} placeholder={ph} aria-label={label} />;
+            return k === 'youtube_url' && it.youtube_auto && it[k]
+              ? <span key={k} className="auto-cell">{input}<a className="auto-tag" href={it[k]} target="_blank" rel="noreferrer" title="Found automatically on YouTube. Open it to check, or paste a different link.">auto</a></span>
+              : input;
+          })}
           <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
           <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down">↓</button>
           <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))}>Remove</button>
@@ -133,6 +139,22 @@ function ReleaseEditor({ id, onBack, onError, flash }) {
     if (id === 'new') { setR({ title: '', kind: 'album', year: '', artist: '', spotify_url: '', youtube_url: '', cover_url: '', notes: '', tracks: [{ ...blankTrack }] }); return; }
     api(`/admin/music/releases/${id}`).then((x) => setR({ ...x, tracks: x.tracks.length ? x.tracks : [{ ...blankTrack }] })).catch(onError);
   }, [id, onError]);
+  const [finding, setFinding] = useState(false);
+  const [budget, setBudget] = useState(null);
+  useEffect(() => { if (id !== 'new') api('/admin/music/youtube-budget').then(setBudget).catch(() => {}); }, [id]);
+  async function findOnYouTube() {
+    setFinding(true);
+    try {
+      // Save first, so new tracks and edits are what gets searched.
+      await api(`/admin/music/releases/${id}`, { method: 'PUT', body: r });
+      const res = await api(`/admin/music/releases/${id}/match-youtube`, { method: 'POST' });
+      const x = await api(`/admin/music/releases/${id}`);
+      setR({ ...x, tracks: x.tracks.length ? x.tracks : [{ ...blankTrack }] });
+      setBudget((b) => (b ? { ...b, searchesLeft: Math.floor(res.budgetLeft / 101) } : b));
+      flash(res.stopped && !res.checked ? 'No YouTube searches left today. Try again tomorrow.'
+        : `Found ${res.found} of ${res.checked} on YouTube${res.stopped ? ' (out of searches for today)' : ''}`);
+    } catch (err) { onError(err); } finally { setFinding(false); }
+  }
   if (!r) return <p className="empty">Loading…</p>;
   const set = (k) => (e) => setR((x) => ({ ...x, [k]: e.target.value }));
 
@@ -202,6 +224,14 @@ function ReleaseEditor({ id, onBack, onError, flash }) {
             <legend>Tracks <span className="hint">Each track can have its own Spotify track link and/or YouTube video. Tracks with neither are listed but can’t be played.</span></legend>
             <Rows head items={r.tracks} setItems={(tracks) => setR((x) => ({ ...x, tracks }))} blank={blankTrack}
               columns={[['title', 'Title', '1.3fr', 'Title'], ['artist', 'Featuring', '1fr', 'feat. names'], ['spotify_url', 'Spotify track', '1fr', 'https://open.spotify.com/track/…'], ['youtube_url', 'YouTube video', '1fr', 'https://youtu.be/…']]} />
+            {id !== 'new' && (
+              <p className="yt-find">
+                <button type="button" onClick={findOnYouTube} disabled={finding || !r.tracks.some((t) => t.title && !t.youtube_url)}>
+                  {finding ? 'Searching YouTube…' : 'Find on YouTube'}
+                </button>
+                <span className="hint">YouTube plays full songs for everyone (Spotify only does for Premium). Fills empty YouTube cells with the official upload when it’s sure; saved tracks are also checked every hour. {budget && `${budget.searchesLeft} searches left today.`}</span>
+              </p>
+            )}
             <details className="coords">
               <summary>Paste a tracklist</summary>
               <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'1. Intro\n2. Song Title - feat. Someone'} />

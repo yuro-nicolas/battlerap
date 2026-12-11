@@ -107,3 +107,27 @@ export function parseVideoId(input) {
   }
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
+
+// Search for videos (search.list costs 100 quota units), then fetch the details the
+// matcher needs in one videos.list call (1 unit): length, channel name, embeddable.
+export async function searchVideos(q, { max = 10 } = {}) {
+  const data = await call('search', { part: 'snippet', type: 'video', q, maxResults: max, videoEmbeddable: 'true' });
+  const ids = (data.items || []).map((it) => it.id?.videoId).filter(Boolean);
+  if (!ids.length) return [];
+  const details = await call('videos', { part: 'snippet,contentDetails,status', id: ids.join(','), maxResults: 50 });
+  const byId = new Map((details.items || []).map((v) => [v.id, v]));
+  return ids.map((id, rank) => {
+    const v = byId.get(id);
+    if (!v) return null;
+    return {
+      id,
+      rank,
+      title: v.snippet?.title || '',
+      channelTitle: v.snippet?.channelTitle || '',
+      description: v.snippet?.description || '',
+      durationSeconds: parseDuration(v.contentDetails?.duration),
+      embeddable: v.status?.embeddable !== false,
+      public: (v.status?.privacyStatus || 'public') === 'public',
+    };
+  }).filter(Boolean);
+}

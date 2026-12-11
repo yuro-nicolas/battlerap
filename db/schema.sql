@@ -317,3 +317,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS releases_musicbrainz ON releases (musicbrainz_
 ALTER TABLE submissions DROP CONSTRAINT IF EXISTS submissions_type_check;
 ALTER TABLE submissions ADD CONSTRAINT submissions_type_check
   CHECK (type IN ('event', 'result', 'battle', 'league', 'emcee', 'correction', 'removal', 'music'));
+
+-- Automatic YouTube matching for tracks.
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS length_ms INT;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS youtube_auto BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS youtube_checked_at TIMESTAMPTZ;
+-- YouTube quota spent per day by optional jobs, so they never crowd out battle collection.
+CREATE TABLE IF NOT EXISTS api_usage (
+  day    DATE NOT NULL,
+  kind   TEXT NOT NULL,
+  units  INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, kind)
+);

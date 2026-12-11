@@ -66,7 +66,7 @@ export async function importGroup(groupId, { artist: byOverride } = {}) {
   const already = (await query('SELECT slug FROM releases WHERE musicbrainz_id = $1', [groupId])).rows[0];
   if (already) throw new HttpError(409, 'Already imported', { slug: already.slug });
 
-  const data = await mb(`/release?release-group=${groupId}&inc=recordings+artist-credits+release-groups&limit=100`);
+  const data = await mb(`/release?release-group=${groupId}&inc=recordings+artist-credits+release-groups+url-rels&limit=100`);
   const releases = data.releases || [];
   if (!releases.length) throw new HttpError(404, 'MusicBrainz has no releases for that');
   // The first official release, else the first one listed.
@@ -75,8 +75,17 @@ export async function importGroup(groupId, { artist: byOverride } = {}) {
   const releaseCredit = creditText(pick['artist-credit']);
   const tracks = (pick.media || []).flatMap((m) => m.tracks || []).slice(0, 60).map((t) => {
     const credit = creditText(t['artist-credit'] || t.recording?.['artist-credit']);
-    return { title: t.title || t.recording?.title, artist: credit && credit !== releaseCredit ? credit : '' };
+    return {
+      title: t.title || t.recording?.title,
+      artist: credit && credit !== releaseCredit ? credit : '',
+      length_ms: t.length ?? t.recording?.length ?? null, // helps match the right YouTube video later
+    };
   }).filter((t) => t.title);
+
+  // A Spotify album link, when any release of this album lists one (free, no Spotify account needed).
+  const spotify = releases.flatMap((r) => r.relations || [])
+    .map((rel) => rel.url?.resource || '')
+    .find((u) => /^https:\/\/open\.spotify\.com\/album\/[A-Za-z0-9]+/.test(u)) || null;
 
   // Use the cover only if the Cover Art Archive has one.
   let cover = null;
@@ -90,12 +99,13 @@ export async function importGroup(groupId, { artist: byOverride } = {}) {
       kind: kindOf(group),
       year: yearOf(group['first-release-date'] || pick.date),
       artist: String(byOverride ?? '').trim() || releaseCredit,
+      spotify_url: spotify,
       notes: null,
       tracks,
     });
     // The archive's own address, checked above (always https outside tests).
     await client.query('UPDATE releases SET musicbrainz_id = $2, cover_url = $3 WHERE id = $1', [saved.id, groupId, cover]);
-    return { ...saved, title: group.title || pick.title, tracks: tracks.length, cover: Boolean(cover) };
+    return { ...saved, title: group.title || pick.title, tracks: tracks.length, cover: Boolean(cover), spotify: Boolean(spotify) };
   });
 }
 

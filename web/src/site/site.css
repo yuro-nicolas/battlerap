@@ -1386,3 +1386,5 @@ button.pill:hover { border-color: var(--text); }
   .music-player:not(.big):not(.docked), .music-player.closing, .music-player.big.closing, .music-player.big.shrinking { animation: none; }
   .vinyl.arm-driven .tonearm { transition: none; }
 }
+.player-alt { align-self: flex-start; color: var(--muted); font-size: 0.75rem; text-decoration: underline; text-underline-offset: 3px; }
+.player-alt:hover { color: var(--text); }

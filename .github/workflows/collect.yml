@@ -41,6 +41,9 @@ jobs:
         run: npm run migrate
       - if: steps.secrets.outputs.ready == 'true'
         run: npm run collect
+      # Full songs: find YouTube videos for music tracks (small daily budget, never fails the job).
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm run match:youtube || echo "::warning::YouTube matching failed this hour."
       # Live updates: keep each channel subscribed to YouTube's upload messages.
       - if: steps.secrets.outputs.ready == 'true'
         run: npm run push:renew
