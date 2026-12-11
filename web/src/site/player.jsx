@@ -54,7 +54,7 @@ function getSpotify() {
   });
 }
 let ytReady = null;
-function getYouTube() {
+export function getYouTube() {
   if (!ytReady) {
     ytReady = new Promise((resolve) => {
       if (window.YT?.Player) return resolve(window.YT);
@@ -69,6 +69,8 @@ export function PlayerProvider({ children }) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [open, setOpen] = useState(false); // queue list shown
+  const [docked, setDocked] = useState(false); // folded away while a battle video plays
+  const pausers = useRef(new Set()); // how the active embeds pause
 
   const play = useCallback((items, start = 0) => {
     if (!items?.length) return;
@@ -77,12 +79,18 @@ export function PlayerProvider({ children }) {
   }, []);
   const next = useCallback(() => setIndex((i) => (i + 1 < queue.length ? i + 1 : i)), [queue.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
-  const close = useCallback(() => { setQueue([]); setIndex(0); setPlaying(false); }, []);
+  const close = useCallback(() => { setQueue([]); setIndex(0); setPlaying(false); setDocked(false); }, []);
+  // A battle video started: pause the music and fold the card out of the video's way.
+  const pauseForVideo = useCallback(() => {
+    pausers.current.forEach((pause) => pause());
+    setDocked(true);
+  }, []);
 
   const value = useMemo(() => ({
-    queue, index, current: queue[index] ?? null, playing, open,
-    play, next, prev, close, setIndex, setPlaying, setOpen,
-  }), [queue, index, playing, open, play, next, prev, close]);
+    queue, index, current: queue[index] ?? null, playing, open, docked, pausers,
+    play: (items, start) => { setDocked(false); play(items, start); },
+    next, prev, close, setIndex, setPlaying, setOpen, setDocked, pauseForVideo,
+  }), [queue, index, playing, open, docked, play, next, prev, close, pauseForVideo]);
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
 
@@ -131,6 +139,7 @@ export function VinylPlayer() {
         spEl.current.append(host);
         api.createController(host, { uri: current.spotify, width: '100%', height: 80 }, (ctrl) => {
           sp.current = ctrl;
+          p.pausers.current.add(() => ctrl.pause());
           ctrl.addListener('ready', () => ctrl.play());
           ctrl.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data;
@@ -160,6 +169,7 @@ export function VinylPlayer() {
           height: '100%',
           playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
           events: {
+            onReady: (e) => p.pausers.current.add(() => e.target.pauseVideo()),
             onStateChange: (e) => {
               p.setPlaying(e.data === 1);
               if (e.data === 0) p.next();
@@ -180,7 +190,14 @@ export function VinylPlayer() {
 
   if (!current) return null;
   return (
-    <aside className={`player${open ? ' open' : ''}`} aria-label="Music player">
+    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}`} aria-label="Music player">
+      {p.docked && (
+        <button type="button" className="player-resume" onClick={() => p.setDocked(false)}>
+          <Vinyl cover={current.cover} size="sm" />
+          <span><strong>Music paused</strong><span>{current.title}</span></span>
+          <span className="resume-word">Show</span>
+        </button>
+      )}
       <div className="player-top">
         <Vinyl cover={current.cover} spinning={playing} />
         <div className="player-now">
