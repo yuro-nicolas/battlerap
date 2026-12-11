@@ -1346,7 +1346,12 @@ button.pill:hover { border-color: var(--text); }
 
 /* Record as a play/pause button. Its small tonearm gets its own room, so it never covers the title. */
 .music-player:not(.big) .player-top { column-gap: 26px; }
-.music-player .vinyl.md .tonearm { right: -16%; top: -6%; width: 34%; height: 60%; stroke-width: 5; }
+.music-player .vinyl.md .tonearm {
+  /* Inside the record's own square (its empty top-right corner), resting or playing. */
+  right: 8%; top: 1%; width: 28%; height: 52%; stroke-width: 5;
+  transform: rotate(-9deg);
+}
+.music-player .vinyl.md.spinning .tonearm { transform: rotate(4deg); }
 .vinyl-btn { position: relative; }
 .vinyl-state {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
