@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Chips, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
+import { Chips, ClearFilters, FilterGroup, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
 
 const parts = (d) => {
   const date = new Date(d);
@@ -76,13 +76,17 @@ export default function Events() {
           {everyEvent.length > 0 && (
             <div className="filterbar">
               {leagueChoices.length > 1 && (
-                <Chips label="League" multiple value={leaguesOn} onChange={(v) => choose('league', v)}
-                  options={[{ value: '', label: 'All leagues' }, ...leagueChoices]} />
+                <FilterGroup label="League">
+                  <Chips label="League" multiple value={leaguesOn} onChange={(v) => choose('league', v)}
+                    options={[{ value: '', label: 'All leagues' }, ...leagueChoices]} />
+                </FilterGroup>
               )}
               <div className="filter-row">
-                <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
-                  options={yearOptions(everyEvent.map((e) => parts(e.date).year))} />
-                {filtered && <button type="button" className="clear" onClick={() => clear(['league', 'year'])}>Clear filters</button>}
+                <FilterGroup label="Year">
+                  <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
+                    options={yearOptions(everyEvent.map((e) => parts(e.date).year))} />
+                </FilterGroup>
+                {filtered && <ClearFilters onClick={() => clear(['league', 'year'])} />}
               </div>
             </div>
           )}

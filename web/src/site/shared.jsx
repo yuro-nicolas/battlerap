@@ -272,3 +272,23 @@ export function useFilters() {
 
 /** Newest year first, as strings, for a year picker. */
 export const yearOptions = (years) => [...new Set(years.filter(Boolean).map(String))].sort((a, b) => b - a).map((y) => ({ value: y, label: y }));
+
+/** One labelled group in a filter bar ("League", "Year", "Sort by"), kept apart from the others. */
+export function FilterGroup({ label, children }) {
+  return (
+    <div className="fgroup">
+      <span className="fgroup-label" aria-hidden="true">{label}</span>
+      <div className="fgroup-body">{children}</div>
+    </div>
+  );
+}
+
+/** Resets every filter on the page. */
+export function ClearFilters({ onClick }) {
+  return (
+    <button type="button" className="clear-filters" onClick={onClick}>
+      <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+      Clear filters
+    </button>
+  );
+}

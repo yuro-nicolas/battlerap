@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BattleCard, Chips, MultiSelect, Pager, Status, n, useApi, useTitle } from './shared.jsx';
+import { BattleCard, Chips, ClearFilters, FilterGroup, MultiSelect, Pager, Status, n, useApi, useTitle } from './shared.jsx';
 
 export default function Battles() {
   useTitle('Battles');
@@ -37,25 +37,33 @@ export default function Battles() {
       </header>
 
       <div className="filterbar">
-        <Chips
-          label="League"
-          multiple
-          value={leaguesOn}
-          onChange={(v) => set('league', v.join(','))}
-          options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
-        />
+        <FilterGroup label="League">
+          <Chips
+            label="League"
+            multiple
+            value={leaguesOn}
+            onChange={(v) => set('league', v.join(','))}
+            options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
+          />
+        </FilterGroup>
         <div className="filter-row">
-          <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Order">
-            <option value="">Newest first</option>
-            <option value="views">Most viewed</option>
-          </select>
-          <MultiSelect label="Year" none="Any year" value={yearsOn}
-            onChange={(v) => set('year', [...v].sort((a, b) => b - a).join(','))}
-            options={years.current.map((y) => ({ value: String(y), label: String(y) }))} />
-          <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
-            <input name="q" type="search" defaultValue={q} key={q} placeholder="Filter by emcee" aria-label="Filter by emcee or title" />
-          </form>
-          {(league || yr || q) && <button type="button" className="clear" onClick={() => setParams({})}>Clear filters</button>}
+          <FilterGroup label="Year">
+            <MultiSelect label="Year" none="Any year" value={yearsOn}
+              onChange={(v) => set('year', [...v].sort((a, b) => b - a).join(','))}
+              options={years.current.map((y) => ({ value: String(y), label: String(y) }))} />
+          </FilterGroup>
+          <FilterGroup label="Emcee">
+            <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
+              <input name="q" type="search" defaultValue={q} key={q} placeholder="Name or title" aria-label="Filter by emcee or title" />
+            </form>
+          </FilterGroup>
+          <FilterGroup label="Order">
+            <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Order">
+              <option value="">Newest first</option>
+              <option value="views">Most viewed</option>
+            </select>
+          </FilterGroup>
+          {(league || yr || q) && <ClearFilters onClick={() => setParams({})} />}
         </div>
       </div>
 

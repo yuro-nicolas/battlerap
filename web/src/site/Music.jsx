@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Chips, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
+import { Chips, ClearFilters, FilterGroup, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
 import { PlayRelease } from './player.jsx';
 
 const KIND = { crew: 'Crew', group: 'Group', label: 'Label' };
@@ -47,7 +47,7 @@ export default function Music() {
   const state = useApi('/music');
   const all = state.data;
   // Filters, several choices each: ?crew=label,group&type=album,ep&year=2024
-  const { pick, choose } = useFilters();
+  const { pick, choose, clear } = useFilters();
   const crewKinds = pick('crew');
   const types = pick('type');
   const yearsOn = pick('year');
@@ -71,8 +71,10 @@ export default function Music() {
             <h2 className="section-title">Crews and labels</h2>
             {kindsHere.length > 1 && (
               <div className="filterbar section-filters">
-                <Chips label="Show" multiple value={crewKinds} onChange={(v) => choose('crew', v)}
-                  options={[{ value: '', label: 'All' }, ...Object.keys(KIND).filter((k) => kindsHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+                <FilterGroup label="Show">
+                  <Chips label="Show" multiple value={crewKinds} onChange={(v) => choose('crew', v)}
+                    options={[{ value: '', label: 'All' }, ...Object.keys(KIND).filter((k) => kindsHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+                </FilterGroup>
               </div>
             )}
             {d.crews.length === 0 ? <p className="status">{crewKinds.length ? 'None of these yet.' : 'None yet.'}</p> : (
@@ -105,12 +107,17 @@ export default function Music() {
             {all.releases.length > 1 && (
               <div className="filterbar section-filters">
                 {typesHere.length > 1 && (
-                  <Chips label="Type" multiple value={types} onChange={(v) => choose('type', v)}
-                    options={[{ value: '', label: 'All types' }, ...Object.keys(RKIND).filter((k) => typesHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+                  <FilterGroup label="Type">
+                    <Chips label="Type" multiple value={types} onChange={(v) => choose('type', v)}
+                      options={[{ value: '', label: 'All types' }, ...Object.keys(RKIND).filter((k) => typesHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+                  </FilterGroup>
                 )}
                 <div className="filter-row">
-                  <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
-                    options={yearOptions(all.releases.map((r) => r.year))} />
+                  <FilterGroup label="Year">
+                    <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
+                      options={yearOptions(all.releases.map((r) => r.year))} />
+                  </FilterGroup>
+                  {(types.length > 0 || yearsOn.length > 0) && <ClearFilters onClick={() => clear(['type', 'year'])} />}
                 </div>
               </div>
             )}

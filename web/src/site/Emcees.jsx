@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { Chips, EmceeCard, Pager, Status, n, useApi, useTitle } from './shared.jsx';
+import { Chips, ClearFilters, EmceeCard, FilterGroup, Pager, Status, n, useApi, useTitle } from './shared.jsx';
 
 export default function Emcees() {
   useTitle('Emcees');
@@ -38,28 +38,34 @@ export default function Emcees() {
         {d && <p className="count-line">{n(d.total)} {d.total === 1 ? 'emcee' : 'emcees'}{leaguesOn.length > 0 && ', counting battles in the picked leagues'}</p>}
       </header>
       <div className="filterbar">
-        <Chips
-          label="League"
-          multiple
-          value={leaguesOn}
-          onChange={(v) => set('league', v.join(','))}
-          options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
-        />
-        <div className="filter-row">
+        <FilterGroup label="League">
           <Chips
-            label="Sort"
-            value={sort}
-            onChange={(v) => set('sort', v === 'battles' ? '' : v)}
-            options={[{ value: 'battles', label: 'Battles' }, { value: 'views', label: 'Views' }, { value: 'name', label: 'Name' }]}
+            label="League"
+            multiple
+            value={leaguesOn}
+            onChange={(v) => set('league', v.join(','))}
+            options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
           />
-          <button type="button" className="chip dir" onClick={flip} aria-label={`Order: ${dirLabel}. Click to reverse`}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" className={dir === 'asc' ? 'up' : ''}><path d="M12 5v14M6 13l6 6 6-6" /></svg>
-            {dirLabel}
-          </button>
-          <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
-            <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
-          </form>
-          {(leaguesOn.length > 0 || q) && <button type="button" className="clear" onClick={() => setParams({})}>Clear filters</button>}
+        </FilterGroup>
+        <div className="filter-row">
+          <FilterGroup label="Emcee">
+            <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
+              <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
+            </form>
+          </FilterGroup>
+          <FilterGroup label="Sort by">
+            <Chips
+              label="Sort by"
+              value={sort}
+              onChange={(v) => set('sort', v === 'battles' ? '' : v)}
+              options={[{ value: 'battles', label: 'Battles' }, { value: 'views', label: 'Views' }, { value: 'name', label: 'Name' }]}
+            />
+            <button type="button" className="chip dir" onClick={flip} aria-label={`Order: ${dirLabel}. Click to reverse`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" className={dir === 'asc' ? 'up' : ''}><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+              {dirLabel}
+            </button>
+          </FilterGroup>
+          {(leaguesOn.length > 0 || q) && <ClearFilters onClick={() => setParams({})} />}
         </div>
       </div>
       {!d ? <Status state={state} /> : (
