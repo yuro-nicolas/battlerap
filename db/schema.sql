@@ -301,3 +301,10 @@ CREATE TABLE IF NOT EXISTS images (
   image       BYTEA NOT NULL,
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Live updates: YouTube pushes a message when a channel uploads (PubSubHubbub / WebSub).
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_secret TEXT;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_requested_at TIMESTAMPTZ;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_expires_at TIMESTAMPTZ;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_last_ping_at TIMESTAMPTZ;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_error TEXT;

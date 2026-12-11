@@ -6,6 +6,7 @@ import { collectSource } from '../src/collector.js';
 import { listSubmissions, acceptSubmission, dismissSubmission } from './submissions.js';
 import { PLACES } from '../src/places.js';
 import { musicAdminRouter } from './music.js';
+import { callbackUrl, subscribe } from '../src/push.js';
 import {
   tx, HttpError, approveVideo, bulkApproveVideos, unapproveVideo, setVideoStatus, renameEmcee, mergeEmcees, saveLeaguePage, saveTournament, deleteTournament, createLeague, setBattleResult, saveEvent, deleteEvent, saveEmceeProfile, saveEmceePhoto, removeEmceePhoto,
 } from './services.js';
@@ -174,6 +175,7 @@ export function adminRouter() {
   r.get('/leagues/:id/sources', async (req, res) => {
     const { rows } = await query(
       `SELECT s.id, s.channel_id, s.channel_title, s.title_pattern, s.active, s.last_checked_at,
+              s.push_requested_at, s.push_expires_at, s.push_last_ping_at, s.push_error,
               (SELECT count(*)::int FROM videos v WHERE v.source_id = s.id) AS videos
        FROM sources s WHERE s.league_id = $1 ORDER BY s.id`,
       [id(req.params.id)],
@@ -240,7 +242,25 @@ export function adminRouter() {
     if (!sets.length) throw new HttpError(400, 'Nothing to change');
     const { rowCount } = await query(`UPDATE sources SET ${sets.join(', ')} WHERE id = $1`, params);
     if (!rowCount) throw new HttpError(404, 'Channel not found');
+    // Pausing stops live updates too; resuming starts them again.
+    if (typeof req.body?.active === 'boolean' && callbackUrl()) {
+      const { rows: [s] } = await query('SELECT * FROM sources WHERE id = $1', [sid]);
+      if (req.body.active || s.push_expires_at) subscribe(s, req.body.active ? 'subscribe' : 'unsubscribe').catch(() => {});
+    }
     res.json({ ok: true });
+  });
+
+  // Live updates: ask YouTube's hub to start sending a channel's uploads now.
+  r.get('/push/status', (req, res) => res.json({ callback: callbackUrl() }));
+  r.post('/sources/:id/push', async (req, res) => {
+    const { rows: [s] } = await query('SELECT * FROM sources WHERE id = $1', [id(req.params.id)]);
+    if (!s) throw new HttpError(404, 'Channel not found');
+    if (!s.active) throw new HttpError(400, 'Resume the channel first');
+    try {
+      res.json(await subscribe(s));
+    } catch (err) {
+      throw new HttpError(502, err.message);
+    }
   });
 
   // Collects one channel right away. A first run on a big channel can take a minute or two.

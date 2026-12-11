@@ -41,3 +41,8 @@ jobs:
         run: npm run migrate
       - if: steps.secrets.outputs.ready == 'true'
         run: npm run collect
+      # Live updates: keep each channel subscribed to YouTube's upload messages.
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm run push:renew
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL || 'https://battlerap.onrender.com' }}

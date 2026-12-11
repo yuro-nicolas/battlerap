@@ -32,7 +32,8 @@ async function aliasMap(names) {
 }
 
 /** Parses and stores up to 50 videos with 2 queries, instead of 2 per video. */
-async function savePage(videos, source) {
+/** Reads each video's title into a row for the videos table. */
+async function buildRecords(videos, source) {
   // Shorts are never battles, whatever the title says.
   const results = videos.map((v) => ({ v, r: isShort(v) ? { status: 'not_battle' } : parseTitle(v.title, source.title_pattern) }));
   const names = results.flatMap(({ r }) => (r?.status === 'parsed' ? r.sides.flat() : []));
@@ -54,7 +55,11 @@ async function savePage(videos, source) {
       parse_status: parseStatus, parsed_json: parsed,
     };
   });
+  return records;
+}
 
+async function savePage(videos, source) {
+  const records = await buildRecords(videos, source);
   if (records.length) {
     await query(
       `INSERT INTO videos (youtube_video_id, source_id, title, description, published_at,
@@ -118,6 +123,37 @@ export async function collectSource(source, { onProgress = () => {} } = {}) {
 
   await query('UPDATE sources SET last_checked_at = now() WHERE id = $1', [source.id]);
   return { source: source.channel_title || source.channel_id, newVideos, parsed, approved, skipped };
+}
+
+/**
+ * Collects specific videos right away (from a live-update message): saves new ones and puts readable
+ * battles live; re-reads videos not yet live whose title changed. Already-live battles are left alone.
+ */
+export async function collectVideos(source, youtubeIds) {
+  const ids = [...new Set(youtubeIds)].slice(0, 50);
+  if (!ids.length) return { newVideos: 0, approved: 0, retitled: 0 };
+  const { rows: existing } = await query('SELECT id, youtube_video_id, title, parse_status FROM videos WHERE youtube_video_id = ANY($1)', [ids]);
+  const byId = new Map(existing.map((v) => [v.youtube_video_id, v]));
+  const details = await getVideos(ids);
+  const fresh = details.filter((v) => !byId.has(v.youtubeVideoId));
+  const retitle = details.filter((v) => {
+    const old = byId.get(v.youtubeVideoId);
+    return old && old.title !== v.title && ['needs_review', 'not_battle', 'parsed'].includes(old.parse_status);
+  });
+
+  if (fresh.length) await savePage(fresh, source);
+  for (const r of await buildRecords(retitle, source)) {
+    await query('UPDATE videos SET title = $2, parse_status = $3, parsed_json = $4 WHERE youtube_video_id = $1',
+      [r.youtube_video_id, r.title, r.parse_status, r.parsed_json]);
+  }
+
+  let approved = 0;
+  const touched = [...fresh, ...retitle].map((v) => v.youtubeVideoId);
+  if (autoApproveOn() && touched.length) {
+    const { rows } = await query(`SELECT id FROM videos WHERE youtube_video_id = ANY($1) AND parse_status = 'parsed' ORDER BY published_at`, [touched]);
+    if (rows.length) approved = (await tx((c) => bulkApproveVideos(c, rows.map((r) => r.id)))).approved;
+  }
+  return { newVideos: fresh.length, approved, retitled: retitle.length };
 }
 
 /** Refreshes view counts on the oldest stats, so stored YouTube data doesn't go stale. */

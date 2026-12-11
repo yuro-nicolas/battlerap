@@ -20,7 +20,8 @@
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "api": "node --watch server/index.js",
     "web": "npm --prefix web run dev",
-    "set-admin-password": "node scripts/set-admin-password.js"
+    "set-admin-password": "node scripts/set-admin-password.js",
+    "push:renew": "node scripts/push-renew.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -238,3 +238,9 @@ body { margin: 0; }
 .admin .item-row.music.head { grid-template-columns: var(--cols) 156px; }
 .admin .item-row.music button { padding-left: 0; padding-right: 0; }
 .admin details.coords textarea { width: 100%; margin: 8px 0; }
+.admin .live { font-size: 12px; font-weight: 600; }
+.admin .live.on { color: var(--ok); }
+.admin .live.on::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+.admin .live.wait { color: var(--warn); }
+.admin .live.err { color: var(--err); display: block; max-width: 260px; }
+.admin .live.off { color: var(--muted); }

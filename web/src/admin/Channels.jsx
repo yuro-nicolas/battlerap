@@ -2,6 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+const ago = (d) => {
+  const m = Math.round((Date.now() - new Date(d)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+};
+
+/** Live-update status for one channel. */
+function Live({ s }) {
+  if (!s.active) return <span className="live off">Off (paused)</span>;
+  const on = s.push_expires_at && new Date(s.push_expires_at) > new Date();
+  if (s.push_error) return <span className="live err" title={s.push_error}>Problem: {s.push_error}</span>;
+  if (on) {
+    return (
+      <span className="live on" title={`Subscribed until ${when(s.push_expires_at)}; renewed automatically`}>
+        On{s.push_last_ping_at ? `, last upload message ${ago(s.push_last_ping_at)}` : ', waiting for the next upload'}
+      </span>
+    );
+  }
+  if (s.push_requested_at && Date.now() - new Date(s.push_requested_at) < 30 * 60000) return <span className="live wait">Waiting for YouTube to confirm</span>;
+  return <span className="live off">Off</span>;
+}
 
 /** YouTube channels for one league: list, preview a new one, save it, collect now. */
 export default function Channels({ leagueId, leagueName, onError, flash }) {
@@ -48,6 +68,14 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
       : `${res.source}: ${res.newVideos} new videos, ${res.parsed} with names read. They're in the review queue.`);
     load();
   });
+  const [callback, setCallback] = useState(undefined);
+  useEffect(() => { api('/admin/push/status').then((x) => setCallback(x.callback)).catch(() => {}); }, []);
+  const goLive = (s) => run(`live-${s.id}`, async () => {
+    await api(`/admin/sources/${s.id}/push`, { method: 'POST' });
+    flash(`Asked YouTube to send ${s.channel_title}'s uploads. It confirms within a minute or so.`);
+    load();
+    setTimeout(load, 15000);
+  });
   const toggle = (s) => run(`toggle-${s.id}`, async () => {
     await api(`/admin/sources/${s.id}`, { method: 'PATCH', body: { active: !s.active } });
     load();
@@ -57,10 +85,13 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
 
   return (
     <fieldset>
-      <legend>YouTube channels <span className="hint">New videos from active channels are collected every hour. Battles whose names are read go live automatically.</span></legend>
+      <legend>YouTube channels <span className="hint">With live updates on, YouTube tells the site about each upload within a minute or two; every channel is also checked every hour. Battles whose names are read go live automatically.</span></legend>
+      {callback === null && sources.length > 0 && (
+        <p className="hint">Live updates (new battles within a minute or two of upload) work on the online site. On this computer, channels are collected every hour or with Collect now.</p>
+      )}
       {sources.length > 0 ? (
         <table className="list channels">
-          <thead><tr><th>Channel</th><th className="num">Videos</th><th>Last checked</th><th /></tr></thead>
+          <thead><tr><th>Channel</th><th className="num">Videos</th><th>Last checked</th><th>Live updates</th><th /></tr></thead>
           <tbody>
             {sources.map((s) => (
               <tr key={s.id} className={s.active ? '' : 'inactive'}>
@@ -71,7 +102,11 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
                 </td>
                 <td className="num">{s.videos}</td>
                 <td>{when(s.last_checked_at)}</td>
+                <td><Live s={s} /></td>
                 <td className="actions">
+                  {callback && s.active && !(s.push_expires_at && new Date(s.push_expires_at) > new Date()) && (
+                    <button onClick={() => goLive(s)} disabled={!!busy}>{busy === `live-${s.id}` ? 'Asking…' : 'Turn on live updates'}</button>
+                  )}
                   <button className="primary" onClick={() => collect(s)} disabled={!!busy || !s.active}>
                     {busy === `collect-${s.id}` ? (s.last_checked_at ? 'Collecting…' : 'Collecting the full history…') : 'Collect now'}
                   </button>

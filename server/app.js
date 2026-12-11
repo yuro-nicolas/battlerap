@@ -9,6 +9,7 @@ import { publicRouter } from './public.js';
 import { metaFor, renderHtml } from './meta.js';
 import { robotsTxt, sitemapXml } from './sitemap.js';
 import { serveImage } from './music.js';
+import { pushRouter } from './push.js';
 import { query } from '../src/db.js';
 
 export function createApp() {
@@ -34,6 +35,7 @@ export function createApp() {
   app.use('/api/auth', authRouter());
   app.use('/api/admin', requireAdmin, adminRouter());
 
+  app.use('/api/youtube', pushRouter()); // live updates from YouTube; no login, checked by signature instead
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
   const originOf = (req) => process.env.PUBLIC_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;

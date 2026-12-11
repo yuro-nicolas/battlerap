@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { migrate } from '../src/migrate.js';
+import { renewDue } from '../src/push.js';
 
 const port = Number(process.env.PORT) || 3001;
 
@@ -10,4 +11,8 @@ try {
 } catch (err) {
   console.error('Could not update the database schema:', err.message);
 }
-createApp().listen(port, () => console.log(`API running on http://localhost:${port}`));
+createApp().listen(port, () => {
+  console.log(`API running on http://localhost:${port}`);
+  // Keep live updates subscribed (only online, where the site has a public address).
+  renewDue().then((r) => { if (r.renewed || r.stopped) console.log('Live updates:', r); }).catch((err) => console.error('Live updates:', err.message));
+});

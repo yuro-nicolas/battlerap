@@ -196,6 +196,15 @@ Admin, **Results** tab: click the emcee who won. The proof link defaults to the 
 
 Records (shown as wins–losses on emcee pages, with W/L on each battle) count **one-on-one battles only**; Royal Rumbles and Dos por Dos don't count. The record follows the league filter on the profile.
 
+## Live updates
+
+New battles reach the site within a minute or two of being uploaded. Each league channel is subscribed to YouTube's upload messages through Google's free PubSubHubbub hub ([YouTube's guide](https://developers.google.com/youtube/v3/guides/push_notifications)). When a channel uploads, the hub sends a message to `/api/youtube/push`; the site checks the message's signature with that channel's secret, looks the video up (1 quota unit), reads the names from the title and puts the battle live. A corrected title on a video that isn't live yet is read again.
+
+- Subscriptions last about 9.5 days and are renewed automatically: when the server starts, and by the hourly GitHub job (`npm run push:renew`). Pausing a channel unsubscribes it; resuming subscribes it again.
+- The admin's channel list shows each channel's **Live updates** status and when it last sent a message, with a **Turn on live updates** button.
+- It needs the site's public address: Render provides it automatically (`RENDER_EXTERNAL_URL`); elsewhere set `PUBLIC_URL`. The GitHub job uses the repository variable `PUBLIC_URL` if set, else `https://battlerap.onrender.com`. On your own computer live updates stay off; channels are still checked hourly or with Collect now.
+- The hourly check stays on as a backup for any message that's missed (for example while the free Render plan is waking up).
+
 ## Music
 
 **/music** lists crews, groups and labels and their releases. Crew pages show the members (battle emcees link to their profiles and show their battle count), the crew's releases and releases from its members. Release pages show the cover with the record sliding out of its sleeve, the credits and the tracklist. Emcee profiles get a Music section: crews they're in, their releases, and tracks they're featured on.
