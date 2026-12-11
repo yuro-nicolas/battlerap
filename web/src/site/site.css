@@ -1344,8 +1344,9 @@ button.pill:hover { border-color: var(--text); }
   .music-player.big .deck { width: min(100%, 520px); }
 }
 
-/* Record as a play/pause button; no tonearm on the small record, so it never covers the title */
-.music-player .vinyl.md .tonearm { display: none; }
+/* Record as a play/pause button. Its small tonearm gets its own room, so it never covers the title. */
+.music-player:not(.big) .player-top { column-gap: 26px; }
+.music-player .vinyl.md .tonearm { right: -16%; top: -6%; width: 34%; height: 60%; stroke-width: 5; }
 .vinyl-btn { position: relative; }
 .vinyl-state {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
@@ -1359,8 +1360,9 @@ button.pill:hover { border-color: var(--text); }
 .deck-btn:focus-visible { outline: 3px solid var(--yellow); outline-offset: 6px; }
 .music-player.big .deck-btn { width: min(100%, 680px, calc((100vh - 120px) * 1.18)); }
 .music-player.big .deck-btn .deck { width: 100%; }
-/* Pointing at Spotify's own play button */
-.music-player.nudge .player-embed.spotify { box-shadow: 0 0 0 3px var(--yellow); animation: nudge 0.6s ease-in-out 3; }
-.music-player.nudge .player-hint { color: var(--yellow); font-weight: 700; }
-@keyframes nudge { 50% { box-shadow: 0 0 0 7px rgba(255, 230, 0, 0.35); } }
-@media (prefers-reduced-motion: reduce) { .music-player.nudge .player-embed.spotify { animation: none; } }
+.player-hint.warn { color: var(--yellow); }
+
+.music-player:not(.big):not(.docked) { width: 396px; }
+.music-player:not(.big) .player-top { column-gap: 22px; }
+.music-player:not(.big) .player-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 860px) { .music-player:not(.big):not(.docked) { width: auto; } }

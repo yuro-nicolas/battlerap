@@ -74,7 +74,6 @@ export function PlayerProvider({ children }) {
   const [progress, setProgress] = useState({ position: 0, duration: 0 }); // milliseconds, for the tonearm
   const pausers = useRef(new Set()); // how the active embeds pause
   const controls = useRef(null); // { toggle } from the active embed
-  const [nudge, setNudge] = useState(0); // bumps to point the listener at Spotify's play button
 
   const play = useCallback((items, start = 0) => {
     if (!items?.length) return;
@@ -92,14 +91,12 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress, controls, nudge,
+    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress, controls,
     play: (items, start) => { setDocked(false); play(items, start); },
-    // Pause or resume what's loaded. Spotify can be paused from here, but resuming has to happen
-    // in Spotify's own player (or it plays a preview), so that just points at its button.
+    // Pause or resume whatever is loaded (Spotify or YouTube).
     toggle: () => { setDocked(false); controls.current?.toggle(); },
-    pointAtSpotify: () => setNudge((n) => n + 1),
     next, prev, close, setIndex, setPlaying, setOpen, setDocked, pauseForVideo, setBig, setProgress,
-  }), [queue, index, playing, open, docked, big, progress, nudge, play, next, prev, close, pauseForVideo]);
+  }), [queue, index, playing, open, docked, big, progress, play, next, prev, close, pauseForVideo]);
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
 
@@ -162,6 +159,7 @@ export function VinylPlayer() {
   const sp = useRef(null); // Spotify controller
   const yt = useRef(null); // YouTube player
   const ended = useRef(false);
+  const [preview, setPreview] = useState(false); // Spotify only gave a 30-second preview
   const source = current ? (current.spotify ? 'spotify' : current.youtube ? 'youtube' : null) : null;
 
   // Load the current item into the right player.
@@ -171,14 +169,14 @@ export function VinylPlayer() {
     ended.current = false;
     p.setPlaying(false);
     p.setProgress({ position: 0, duration: 0 });
+    setPreview(false);
     if (source === 'spotify') {
       yt.current?.pauseVideo?.();
       getSpotify().then((api) => {
         if (cancelled) return;
         if (sp.current && spEl.current?.contains(sp.host)) {
-          // Load only: starting Spotify from code gets a preview even for logged-in listeners,
-          // so the listener presses play in Spotify's own player.
           sp.current.loadUri(current.spotify);
+          sp.current.play();
           return;
         }
         const host = document.createElement('div'); // the embed replaces this element, not one React owns
@@ -187,11 +185,13 @@ export function VinylPlayer() {
         api.createController(host, { uri: current.spotify, width: '100%', height: 80 }, (ctrl) => {
           sp.current = ctrl;
           sp.host = spEl.current?.querySelector('iframe') ?? null;
+          ctrl.addListener('ready', () => ctrl.play());
           p.pausers.current.add(() => ctrl.pause());
           ctrl.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data;
             p.setPlaying(!isPaused);
             p.setProgress({ position, duration });
+            if (duration > 0) setPreview(duration <= 31000);
             // Move on when a track finishes (an album plays through on its own).
             if (isPaused && duration > 0 && position >= duration - 800 && !ended.current) {
               ended.current = true;
@@ -254,17 +254,10 @@ export function VinylPlayer() {
         if (y.getPlayerState() === 1) y.pauseVideo(); else y.playVideo();
       } else if (source === 'spotify') {
         if (playing) sp.current?.pause?.();
-        else p.pointAtSpotify();
+        else sp.current?.togglePlay?.();
       }
     },
   };
-  const [nudging, setNudging] = useState(false);
-  useEffect(() => {
-    if (!p.nudge) return undefined;
-    setNudging(true);
-    const t = setTimeout(() => setNudging(false), 2400);
-    return () => clearTimeout(t);
-  }, [p.nudge]);
 
   // YouTube doesn't announce its position, so ask it once a second while it plays.
   useEffect(() => {
@@ -288,7 +281,7 @@ export function VinylPlayer() {
 
   if (!current) return null;
   return (
-    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}${nudging ? ' nudge' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
+    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
       {p.docked && (
         <button type="button" className="player-resume" onClick={() => p.setDocked(false)}>
           <Vinyl cover={current.cover} size="sm" />
@@ -346,9 +339,9 @@ export function VinylPlayer() {
       )}
       <div className={`player-embed spotify${source === 'spotify' ? '' : ' off'}`}><div ref={spEl} /></div>
       <div className={`player-embed youtube${source === 'youtube' ? '' : ' off'}`}><div ref={ytEl} /></div>
-      {source === 'spotify' && !playing && (
-        <p className="player-hint">
-          {nudging ? 'Press the play button in the Spotify player above.' : 'Press play in the Spotify player. Full songs need Spotify Premium, logged in on this browser (on a computer); others hear previews.'}
+      {source === 'spotify' && preview && (
+        <p className="player-hint warn">
+          Spotify is only playing a 30-second preview. Full songs need Spotify Premium, logged in on this browser, on a computer.
         </p>
       )}
       {(open || p.big) && queue.length > 1 && (
