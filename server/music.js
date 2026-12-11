@@ -226,7 +226,7 @@ export function musicRouter() {
                     (SELECT count(*)::int FROM crew_members m WHERE m.crew_id = c.id) AS members,
                     (SELECT array_agg(m.name ORDER BY m.position) FROM (SELECT name, position FROM crew_members WHERE crew_id = c.id ORDER BY position LIMIT 4) m) AS some_members
              FROM crews c ORDER BY c.name`),
-      query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.id DESC LIMIT 60`),
+      query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.id DESC LIMIT 500`),
     ]);
     res.json({ crews: crews.rows, releases: releases.rows, rivals: await rivalsOnRecord() });
   });

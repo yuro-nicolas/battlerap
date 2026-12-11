@@ -216,6 +216,19 @@ test('tournament page: bracket with auto-linked videos, champion profile, and li
   assert.equal((await get('/api/public/tournaments/nope')).status, 404);
 });
 
+test('emcees and league years filter by several leagues', { skip }, async () => {
+  const by = async (q) => Object.fromEntries((await get(`/api/public/emcees?${q}`)).body.items.map((e) => [e.slug, e.battles]));
+  const motus = await by('league=motus');
+  assert.equal(motus.lhipkram, 1, 'counts only battles in the picked league');
+  assert.equal(motus['saint-ice'], undefined);
+  const both = await by('league=fliptop,motus');
+  assert.equal(both.lhipkram, 3);
+  assert.equal(both.kidlat, 1);
+  assert.equal((await get('/api/public/emcees?league=fliptop')).body.items.some((e) => e.slug === 'kidlat'), false);
+  assert.deepEqual((await get('/api/public/leagues/fliptop/years')).body, [2025, 2024]);
+  assert.deepEqual((await get('/api/public/leagues/motus/years')).body, [2026]);
+});
+
 test('emcees can be sorted by total views', { skip }, async () => {
   await db.query(`UPDATE videos SET view_count = CASE youtube_video_id WHEN 'yt0' THEN 100 WHEN 'yt1' THEN 200 WHEN 'yt3' THEN 5000 WHEN 'yt4' THEN 900000 ELSE view_count END`);
   const byViews = (await get('/api/public/emcees?sort=views')).body.items;

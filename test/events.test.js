@@ -96,6 +96,9 @@ test('upcoming and past events, the home rail, and the map', { skip }, async () 
   assert.ok(list.past.some((e) => e.name === 'Ahon 99'));
   assert.equal(list.past.find((e) => e.slug === 'ahon-99').headline[0], 'apoc vs SHERNAN');
   assert.deepEqual((await req('GET', '/api/public/events?league=motus')).body.upcoming.map((e) => e.name), ['Motus Night']);
+  const both = (await req('GET', `/api/public/events?league=nope,motus`)).body;
+  assert.deepEqual(both.upcoming.map((e) => e.name), ['Motus Night'], 'several leagues at once');
+  assert.equal((await req('GET', '/api/public/events?league=nope')).body.upcoming.length, 0);
 
   const home = (await req('GET', '/api/public/home')).body;
   assert.deepEqual(home.events.map((e) => e.name), ['Motus Night']);

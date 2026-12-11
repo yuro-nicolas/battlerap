@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Status, useApi, useTitle } from './shared.jsx';
+import { Chips, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
 
 const parts = (d) => {
   const date = new Date(d);
@@ -47,7 +47,17 @@ export function EventsTabs({ current }) {
 export default function Events() {
   useTitle('Events');
   const state = useApi('/events');
-  const d = state.data;
+  const all = state.data;
+  const { pick, choose, clear } = useFilters();
+  const leaguesOn = pick('league');
+  const yearsOn = pick('year');
+  const keep = (e) => (!leaguesOn.length || leaguesOn.includes(e.league_slug || 'none'))
+    && (!yearsOn.length || yearsOn.includes(parts(e.date).year));
+  const everyEvent = all ? [...all.upcoming, ...all.past] : [];
+  const leagueChoices = [...new Map(everyEvent.map((e) => [e.league_slug || 'none', e.league || 'No league'])).entries()]
+    .map(([value, label]) => ({ value, label }));
+  const d = all && { upcoming: all.upcoming.filter(keep), past: all.past.filter(keep) };
+  const filtered = leaguesOn.length > 0 || yearsOn.length > 0;
   const byYear = [];
   for (const e of d?.past || []) {
     const y = parts(e.date).year;
@@ -63,14 +73,28 @@ export default function Events() {
       </header>
       {!d ? <Status state={state} /> : (
         <>
-          <section>
+          {everyEvent.length > 0 && (
+            <div className="filterbar">
+              {leagueChoices.length > 1 && (
+                <Chips label="League" multiple value={leaguesOn} onChange={(v) => choose('league', v)}
+                  options={[{ value: '', label: 'All leagues' }, ...leagueChoices]} />
+              )}
+              <div className="filter-row">
+                <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
+                  options={yearOptions(everyEvent.map((e) => parts(e.date).year))} />
+                {filtered && <button type="button" className="clear" onClick={() => clear(['league', 'year'])}>Clear filters</button>}
+              </div>
+            </div>
+          )}
+          {filtered && d.upcoming.length === 0 && d.past.length === 0 && <p className="status">No events match. Try other leagues or years.</p>}
+          {(!filtered || d.upcoming.length > 0) && <section>
             <h2 className="section-title">Coming up</h2>
             {d.upcoming.length === 0 ? (
               <p className="status">No upcoming events on record. Know one? <Link className="inline-link" to="/submit?type=event">Send it in</Link>.</p>
             ) : (
               <div className="events-grid">{d.upcoming.map((e) => <EventCard key={e.slug} event={e} />)}</div>
             )}
-          </section>
+          </section>}
           {byYear.map((g) => (
             <section key={g.year}>
               <h2 className="section-title">{g.year}</h2>

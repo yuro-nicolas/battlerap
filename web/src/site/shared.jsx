@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 export function useApi(path) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -247,3 +247,28 @@ export function Status({ state, notFound = 'Not found.' }) {
   if (state.error) return <p className="status">Couldn't load this page. Check your connection and refresh.</p>;
   return null;
 }
+
+/**
+ * Filters kept in the page address (?league=a,b&year=2024), so a filtered page can be shared.
+ * pick(key) gives the chosen values; choose(key, values) changes them and goes back to page 1.
+ */
+export function useFilters() {
+  const [params, setParams] = useSearchParams();
+  const pick = (key) => (params.get(key) || '').split(',').filter(Boolean);
+  const choose = (key, values) => {
+    const next = new URLSearchParams(params);
+    if (values.length) next.set(key, values.join(',')); else next.delete(key);
+    next.delete('page');
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  const clear = (keys) => {
+    const next = new URLSearchParams(params);
+    for (const k of keys) next.delete(k);
+    next.delete('page');
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  return { pick, choose, clear };
+}
+
+/** Newest year first, as strings, for a year picker. */
+export const yearOptions = (years) => [...new Set(years.filter(Boolean).map(String))].sort((a, b) => b - a).map((y) => ({ value: y, label: y }));

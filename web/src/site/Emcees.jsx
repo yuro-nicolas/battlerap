@@ -12,7 +12,9 @@ export default function Emcees() {
     ? (dir === 'asc' ? 'A to Z' : 'Z to A')
     : (dir === 'desc' ? 'High to low' : 'Low to high');
   const q = params.get('q') || '';
-  const state = useApi(`/emcees?${new URLSearchParams({ page, sort, dir, ...(q && { q }) })}`);
+  const leaguesOn = (params.get('league') || '').split(',').filter(Boolean);
+  const leagues = useApi('/leagues');
+  const state = useApi(`/emcees?${new URLSearchParams({ page, sort, dir, ...(q && { q }), ...(leaguesOn.length && { league: leaguesOn.join(',') }) })}`);
   const set = (key, value) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
@@ -33,9 +35,16 @@ export default function Emcees() {
     <div className="stack narrow-top">
       <header className="page-head">
         <h1 className="page-title">Emcees</h1>
-        {d && <p className="count-line">{n(d.total)} {d.total === 1 ? 'emcee' : 'emcees'}</p>}
+        {d && <p className="count-line">{n(d.total)} {d.total === 1 ? 'emcee' : 'emcees'}{leaguesOn.length > 0 && ', counting battles in the picked leagues'}</p>}
       </header>
       <div className="filterbar">
+        <Chips
+          label="League"
+          multiple
+          value={leaguesOn}
+          onChange={(v) => set('league', v.join(','))}
+          options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
+        />
         <div className="filter-row">
           <Chips
             label="Sort"
@@ -50,11 +59,12 @@ export default function Emcees() {
           <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
             <input name="q" type="search" defaultValue={q} key={q} placeholder="Find an emcee" aria-label="Find an emcee" />
           </form>
+          {(leaguesOn.length > 0 || q) && <button type="button" className="clear" onClick={() => setParams({})}>Clear filters</button>}
         </div>
       </div>
       {!d ? <Status state={state} /> : (
         <>
-          {d.items.length === 0 && <p className="status">No emcee goes by that name yet.</p>}
+          {d.items.length === 0 && <p className="status">{leaguesOn.length && !q ? 'No emcees in these leagues yet.' : 'No emcee goes by that name yet.'}</p>}
           <div className="grid emcees">{d.items.map((e) => <EmceeCard key={e.slug} emcee={e} emphasis={sort === 'views' ? 'views' : 'battles'} />)}</div>
           <Pager page={d.page} total={d.total} pageSize={d.pageSize} onPage={(p) => set('page', String(p))} />
         </>

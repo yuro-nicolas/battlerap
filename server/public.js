@@ -1,7 +1,7 @@
 // Read-only API for the public site. Only approved, published battles are visible.
 import { Router } from 'express';
 import { query } from '../src/db.js';
-import { HttpError } from './services.js';
+import { HttpError, many } from './services.js';
 import { publicSubmissionsRouter } from './submissions.js';
 import { eventsRouter, upcomingEvents } from './events.js';
 import { musicRouter, musicForEmcee, onRecordTogether } from './music.js';
@@ -143,7 +143,6 @@ export function publicRouter() {
     const params = [];
     const where = [`b.status = 'published'`];
     // Several leagues or years can be picked at once: ?league=fliptop,sunugan&year=2023,2024
-    const many = (v) => [...new Set([v].flat().join(',').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 50);
     const leagues = many(req.query.league ?? '');
     if (leagues.length) {
       params.push(leagues);
@@ -238,6 +237,13 @@ export function publicRouter() {
       params.push(`%${String(req.query.q).trim()}%`);
       filter = `AND EXISTS (SELECT 1 FROM emcee_aliases a WHERE a.emcee_id = e.id AND a.alias ILIKE $1)`;
     }
+    // Only battles in the picked leagues count (and only emcees who battled there show).
+    const leagues = many(req.query.league);
+    let inLeagues = '';
+    if (leagues.length) {
+      params.push(leagues);
+      inLeagues = `AND b.league_id IN (SELECT id FROM leagues WHERE slug = ANY($${params.length}::text[]))`;
+    }
     params.push(60, (page - 1) * 60);
     const { rows } = await query(
       `SELECT e.display_name AS name, e.slug, count(*)::int AS battles,
@@ -245,7 +251,7 @@ export function publicRouter() {
               max(b.battle_date) AS last_battle, ${EMCEE_THUMB}, ${EMCEE_PHOTO}, count(*) OVER()::int AS total
        FROM emcees e
        JOIN battle_participants bp ON bp.emcee_id = e.id
-       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published'
+       JOIN battles b ON b.id = bp.battle_id AND b.status = 'published' ${inLeagues}
        LEFT JOIN videos v ON v.id = b.video_id
        WHERE true ${filter}
        GROUP BY e.id
@@ -333,6 +339,14 @@ export function publicRouter() {
        GROUP BY l.id ORDER BY battles DESC, l.name`,
     );
     res.json(rows);
+  });
+
+  // The years a league has battles in, newest first (for its year filter).
+  r.get('/leagues/:slug/years', async (req, res) => {
+    const { rows } = await query(
+      `SELECT DISTINCT extract(year FROM b.battle_date)::int AS year FROM battles b JOIN leagues l ON l.id = b.league_id
+       WHERE l.slug = $1 AND b.status = 'published' AND b.battle_date IS NOT NULL ORDER BY year DESC`, [req.params.slug]);
+    res.json(rows.map((r) => r.year));
   });
 
   r.get('/leagues/:slug', async (req, res) => {

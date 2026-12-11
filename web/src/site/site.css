@@ -1401,3 +1401,5 @@ button.pill:hover { border-color: var(--text); }
 .multi-menu input { accent-color: var(--text); width: 16px; height: 16px; }
 .multi-menu .clear { align-self: flex-start; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .multi-btn svg { transition: none; } }
+.section-filters { margin: 6px 0 18px; gap: 10px; }
+.battles-head .multi { margin-left: auto; }

@@ -8,12 +8,14 @@ export default function Emcee() {
   const { slug } = useParams();
   const state = useApi(`/emcees/${slug}`);
   const [params, setParams] = useSearchParams();
-  const leagueFilter = params.get('league') || '';
-  const setLeague = (v) => {
+  // Several leagues can be picked: ?league=fliptop,sunugan
+  const leaguesOn = (params.get('league') || '').split(',').filter(Boolean);
+  const setLeagues = (list) => {
     const next = new URLSearchParams(params);
-    if (v) next.set('league', v); else next.delete('league');
+    if (list.length) next.set('league', list.join(',')); else next.delete('league');
     setParams(next, { replace: true, preventScrollReset: true });
   };
+  const toggleLeague = (slug) => setLeagues(leaguesOn.includes(slug) ? leaguesOn.filter((x) => x !== slug) : [...leaguesOn, slug]);
   const e = state.data;
   useTitle(e?.name);
   if (!e) return <Status state={state} notFound="No emcee by that name is in the archive." />;
@@ -24,7 +26,8 @@ export default function Emcee() {
     : null;
   const latest = e.battles[0];
 
-  const shown = leagueFilter ? e.battles.filter((b) => b.league_slug === leagueFilter) : e.battles;
+  const shown = leaguesOn.length ? e.battles.filter((b) => leaguesOn.includes(b.league_slug)) : e.battles;
+  const pickedNames = stats.leagues.filter((l) => leaguesOn.includes(l.slug)).map((l) => l.name);
   // Record follows the league filter. One-on-one battles with a known result only.
   const counted = shown.filter((b) => b.result && b.format === '1v1');
   const wins = counted.filter((b) => b.result === 'W').length;
@@ -74,11 +77,11 @@ export default function Emcee() {
           </dl>
           {stats.leagues.length > 1 ? (
             <div className="meta-pills" role="group" aria-label="Show battles from">
-              <button type="button" className={!leagueFilter ? 'pill on' : 'pill'} aria-pressed={!leagueFilter} onClick={() => setLeague('')}>
+              <button type="button" className={!leaguesOn.length ? 'pill on' : 'pill'} aria-pressed={!leaguesOn.length} onClick={() => setLeagues([])}>
                 All leagues <span>{n(stats.battles)}</span>
               </button>
               {stats.leagues.map((l) => (
-                <button key={l.slug} type="button" className={leagueFilter === l.slug ? 'pill on' : 'pill'} aria-pressed={leagueFilter === l.slug} onClick={() => setLeague(leagueFilter === l.slug ? '' : l.slug)}>
+                <button key={l.slug} type="button" className={leaguesOn.includes(l.slug) ? 'pill on' : 'pill'} aria-pressed={leaguesOn.includes(l.slug)} onClick={() => toggleLeague(l.slug)}>
                   {l.name} <span>{n(l.battles)}</span>
                 </button>
               ))}
@@ -165,14 +168,14 @@ export default function Emcee() {
 
         <section>
           <h2 className="section-title">
-            Battle history{leagueFilter && <span className="filter-note"> in {stats.leagues.find((l) => l.slug === leagueFilter)?.name}</span>}
+            Battle history{pickedNames.length > 0 && <span className="filter-note"> in {pickedNames.length === 1 ? pickedNames[0] : `${pickedNames.slice(0, -1).join(', ')} and ${pickedNames.at(-1)}`}</span>}
           </h2>
-          {shown.length === 0 && <p className="status">No battles in this league.</p>}
+          {shown.length === 0 && <p className="status">No battles in {leaguesOn.length > 1 ? 'these leagues' : 'this league'}.</p>}
           {byYear.map((g) => (
             <div key={g.year} className="year-block">
               <h3 className="year">{g.year}</h3>
               <div className="grid">
-                {g.battles.map((b) => <BattleCard key={b.id} battle={b} focus={e.slug} showLeague={stats.leagues.length > 1 && !leagueFilter} />)}
+                {g.battles.map((b) => <BattleCard key={b.id} battle={b} focus={e.slug} showLeague={stats.leagues.length > 1 && leaguesOn.length !== 1} />)}
               </div>
             </div>
           ))}

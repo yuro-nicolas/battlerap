@@ -727,3 +727,6 @@ export async function removeEmceePhoto(client, emceeId) {
   await client.query('UPDATE emcees SET photo_version = 0, photo_credit = NULL WHERE id = $1', [emceeId]);
   if (rowCount) await audit(client, 'remove_photo', 'emcee', emceeId, null, null);
 }
+
+/** "a,b" or ?x=a&x=b → ['a', 'b'] (filters that take several choices). */
+export const many = (v) => [...new Set([v ?? ''].flat().join(',').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 50);

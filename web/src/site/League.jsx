@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BattleCard, Pager, Rail, Status, Thumb, n, useApi, useTitle, year } from './shared.jsx';
+import { BattleCard, MultiSelect, Pager, Rail, Status, Thumb, n, useApi, useTitle, year, yearOptions } from './shared.jsx';
 import { EventCard } from './Events.jsx';
 
 /** A champion in a tournament row: their latest battle as the picture, the year as the big number. */
@@ -74,7 +74,16 @@ export default function League() {
     setParams(next, { replace: true, preventScrollReset: true });
   };
   const league = useApi(`/leagues/${slug}`);
-  const battles = useApi(`/battles?league=${encodeURIComponent(slug)}&page=${page}`);
+  const yearsOn = (params.get('year') || '').split(',').filter(Boolean);
+  const setYears = (list) => {
+    const next = new URLSearchParams(params);
+    if (list.length) next.set('year', [...list].sort((x, y) => y - x).join(',')); else next.delete('year');
+    next.delete('page');
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  const battles = useApi(`/battles?league=${encodeURIComponent(slug)}&page=${page}${yearsOn.length ? `&year=${yearsOn.join(',')}` : ''}`);
+  // This league's years, kept while results reload.
+  const leagueYears = useApi(`/leagues/${slug}/years`);
   const events = useApi(`/events?league=${encodeURIComponent(slug)}`);
   const l = league.data;
   useTitle(l?.name);
@@ -172,12 +181,15 @@ export default function League() {
         <section className="battles-section">
           <header className="battles-head">
             <h2 className="section-title">All battles</h2>
-            <span className="count-line">{n(l.battles)} from {l.name}</span>
+            <span className="count-line">{yearsOn.length && b ? `${n(b.total)} of ${n(l.battles)}` : n(l.battles)} from {l.name}</span>
+            {(leagueYears.data || []).length > 1 && (
+              <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={setYears} options={yearOptions(leagueYears.data)} />
+            )}
           </header>
           {b ? (
             <>
               <div className="grid">{b.items.map((x) => <BattleCard key={x.id} battle={x} showLeague={false} />)}</div>
-              <Pager page={b.page} total={b.total} pageSize={b.pageSize} onPage={(p) => setParams({ page: String(p) })} />
+              <Pager page={b.page} total={b.total} pageSize={b.pageSize} onPage={(p) => { const next = new URLSearchParams(params); next.set('page', String(p)); setParams(next); }} />
             </>
           ) : <Status state={battles} />}
         </section>

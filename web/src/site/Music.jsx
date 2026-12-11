@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Status, useApi, useTitle } from './shared.jsx';
+import { Chips, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
 import { PlayRelease } from './player.jsx';
 
 const KIND = { crew: 'Crew', group: 'Group', label: 'Label' };
@@ -45,7 +45,20 @@ export function CrewCard({ crew }) {
 export default function Music() {
   useTitle('Music');
   const state = useApi('/music');
-  const d = state.data;
+  const all = state.data;
+  // Filters, several choices each: ?crew=label,group&type=album,ep&year=2024
+  const { pick, choose } = useFilters();
+  const crewKinds = pick('crew');
+  const types = pick('type');
+  const yearsOn = pick('year');
+  const kindsHere = [...new Set((all?.crews || []).map((c) => c.kind))];
+  const typesHere = [...new Set((all?.releases || []).map((r) => r.kind))];
+  const d = all && {
+    ...all,
+    crews: all.crews.filter((c) => !crewKinds.length || crewKinds.includes(c.kind)),
+    releases: all.releases.filter((r) => (!types.length || types.includes(r.kind)) && (!yearsOn.length || yearsOn.includes(String(r.year)))),
+  };
+  const PLURAL = { crew: 'Crews', group: 'Groups', label: 'Labels', album: 'Albums', ep: 'EPs', single: 'Singles', mixtape: 'Mixtapes' };
   return (
     <div className="stack narrow-top">
       <header className="page-head">
@@ -56,7 +69,13 @@ export default function Music() {
         <>
           <section>
             <h2 className="section-title">Crews and labels</h2>
-            {d.crews.length === 0 ? <p className="status">None yet.</p> : (
+            {kindsHere.length > 1 && (
+              <div className="filterbar section-filters">
+                <Chips label="Show" multiple value={crewKinds} onChange={(v) => choose('crew', v)}
+                  options={[{ value: '', label: 'All' }, ...Object.keys(KIND).filter((k) => kindsHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+              </div>
+            )}
+            {d.crews.length === 0 ? <p className="status">{crewKinds.length ? 'None of these yet.' : 'None yet.'}</p> : (
               <div className="crew-grid">{d.crews.map((c) => <CrewCard key={c.slug} crew={c} />)}</div>
             )}
           </section>
@@ -83,7 +102,19 @@ export default function Music() {
           )}
           <section>
             <h2 className="section-title">Releases</h2>
-            {d.releases.length === 0 ? <p className="status">None yet.</p> : (
+            {all.releases.length > 1 && (
+              <div className="filterbar section-filters">
+                {typesHere.length > 1 && (
+                  <Chips label="Type" multiple value={types} onChange={(v) => choose('type', v)}
+                    options={[{ value: '', label: 'All types' }, ...Object.keys(RKIND).filter((k) => typesHere.includes(k)).map((k) => ({ value: k, label: PLURAL[k] }))]} />
+                )}
+                <div className="filter-row">
+                  <MultiSelect label="Year" none="Any year" value={yearsOn} onChange={(v) => choose('year', [...v].sort((a, b) => b - a))}
+                    options={yearOptions(all.releases.map((r) => r.year))} />
+                </div>
+              </div>
+            )}
+            {d.releases.length === 0 ? <p className="status">{types.length || yearsOn.length ? 'No releases match. Try other types or years.' : 'None yet.'}</p> : (
               <div className="release-grid">{d.releases.map((r) => <ReleaseCard key={r.slug} release={r} />)}</div>
             )}
           </section>

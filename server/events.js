@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { query } from '../src/db.js';
 import { normalizeAlias } from '../src/parser.js';
 import { findPlace } from '../src/places.js';
-import { HttpError } from './services.js';
+import { HttpError, many } from './services.js';
 
 const TODAY = `(now() AT TIME ZONE 'Asia/Manila')::date`;
 
@@ -63,7 +63,8 @@ export function eventsRouter() {
   r.get('/events', async (req, res) => {
     const params = [];
     let where = 'TRUE';
-    if (req.query.league) { params.push(String(req.query.league)); where = `l.slug = $1`; }
+    const leagues = many(req.query.league);
+    if (leagues.length) { params.push(leagues); where = `l.slug = ANY($1::text[])`; }
     const { rows } = await query(
       `SELECT ${EVENT_FIELDS} FROM events ev LEFT JOIN leagues l ON l.id = ev.league_id WHERE ${where}
        ORDER BY ev.date DESC, ev.id DESC LIMIT 500`, params);

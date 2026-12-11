@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Status, n, useApi, useTitle } from './shared.jsx';
+import { Chips, Status, n, useApi, useTitle } from './shared.jsx';
 import { EventsTabs } from './Events.jsx';
 
 const PH_BOUNDS = [[4.5, 116.5], [21.2, 127.0]];
@@ -45,8 +45,22 @@ function PlacePanel({ place, onClose }) {
 export default function MapPage() {
   useTitle('Battle rap map');
   const state = useApi('/map');
-  const places = state.data;
   const [params, setParams] = useSearchParams();
+  // What to show, several at once: ?show=leagues,upcoming
+  const show = (params.get('show') || '').split(',').filter(Boolean);
+  const showKey = show.join(',');
+  const setShow = (list) => {
+    const next = new URLSearchParams(params);
+    if (list.length) next.set('show', list.join(',')); else next.delete('show');
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  const places = useMemo(() => {
+    if (!state.data) return state.data;
+    const kinds = showKey ? showKey.split(',') : ['leagues', 'upcoming', 'past'];
+    return state.data
+      .map((p) => ({ ...p, leagues: kinds.includes('leagues') ? p.leagues : [], upcoming: kinds.includes('upcoming') ? p.upcoming : [], past: kinds.includes('past') ? p.past : [] }))
+      .filter((p) => p.leagues.length + p.upcoming.length + p.past.length > 0);
+  }, [state.data, showKey]);
   const [picked, setPicked] = useState(null);
   const el = useRef(null);
   const map = useRef(null);
@@ -104,7 +118,7 @@ export default function MapPage() {
 
   const close = () => {
     setPicked(null);
-    if (params.get('at')) setParams({}, { replace: true });
+    if (params.get('at')) { const next = new URLSearchParams(params); next.delete('at'); setParams(next, { replace: true }); }
     map.current?.flyToBounds(PH_BOUNDS, { duration: 0.6 });
   };
 
@@ -114,6 +128,10 @@ export default function MapPage() {
         <h1 className="page-title">Map</h1>
         <EventsTabs current="map" />
       </header>
+      {state.data?.length > 0 && (
+        <Chips label="Show" multiple value={show} onChange={(v) => { setShow(v); setPicked(null); }}
+          options={[{ value: '', label: 'Everything' }, { value: 'leagues', label: 'Leagues' }, { value: 'upcoming', label: 'Upcoming events' }, { value: 'past', label: 'Past events' }]} />
+      )}
       {!places ? <Status state={state} /> : (
         <div className="map-wrap">
           <div className="map" ref={el} role="region" aria-label="Map of leagues and events" />
@@ -124,7 +142,9 @@ export default function MapPage() {
                   <span><i className="dot hot" /> Upcoming event</span>
                   <span><i className="dot" /> League or past events</span>
                 </p>
-                {places.length === 0 ? (
+                {places.length === 0 && show.length > 0 ? (
+                  <p className="status">Nothing to show for this choice yet.</p>
+                ) : places.length === 0 ? (
                   <p className="status">Nothing on the map yet. Leagues show up once their home city is set, events once they have a city.</p>
                 ) : (
                   <ul className="map-places">
