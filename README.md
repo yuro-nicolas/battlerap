@@ -219,7 +219,7 @@ Admin, **Music** tab:
 
 **Fans can suggest music** from /submit (Music tab): a record (title, artist, year, Spotify or YouTube link) or a crew (name, members). Suggestions land in the Inbox; accepting creates the release or crew, which you can then fill in from the Music tab.
 
-**The vinyl player** sits in the bottom-right corner and keeps playing while visitors browse. The record spins with the music, with the cover as its label and the tonearm dropping onto it. Spotify tracks play in Spotify's own player inside the card (visitors press play there; logged-in Spotify users hear full songs, others usually get previews). Tracks only on YouTube play in YouTube's player in the card. Play a whole release, a single track, or a crew's releases; the queue moves on by itself when a track ends.
+**The vinyl player** sits in the bottom-right corner and keeps playing while visitors browse. The record spins with the music, with the cover as its label and the tonearm dropping onto it. Spotify tracks play in Spotify's own player inside the card (visitors press play there; logged-in Spotify users hear full songs, others usually get previews). Tracks only on YouTube play in YouTube's player in the card. Play a whole release, a single track, or a crew's releases; the queue moves on by itself when a track ends. Tap the record (or the expand button) for the **turntable view**: a full-screen deck where the record spins at 33⅓ with the cover as its label, the tonearm drops onto the outer groove and creeps toward the label as the song plays, and the queue, controls and player sit beside it. Escape or the shrink button goes back to the small card without stopping the music.
 
 ## Emcee profiles
 
