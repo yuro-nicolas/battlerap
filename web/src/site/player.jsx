@@ -175,7 +175,7 @@ export function VinylPlayer() {
       yt.current?.pauseVideo?.();
       getSpotify().then((api) => {
         if (cancelled) return;
-        if (sp.current) {
+        if (sp.current && spEl.current?.contains(sp.host)) {
           // Load only: starting Spotify from code gets a preview even for logged-in listeners,
           // so the listener presses play in Spotify's own player.
           sp.current.loadUri(current.spotify);
@@ -183,8 +183,10 @@ export function VinylPlayer() {
         }
         const host = document.createElement('div'); // the embed replaces this element, not one React owns
         spEl.current.append(host);
+        sp.host = null;
         api.createController(host, { uri: current.spotify, width: '100%', height: 80 }, (ctrl) => {
           sp.current = ctrl;
+          sp.host = spEl.current?.querySelector('iframe') ?? null;
           p.pausers.current.add(() => ctrl.pause());
           ctrl.addListener('playback_update', (e) => {
             const { isPaused, position, duration } = e.data;
@@ -202,12 +204,13 @@ export function VinylPlayer() {
       sp.current?.pause?.();
       getYouTube().then((YT) => {
         if (cancelled) return;
-        if (yt.current?.loadVideoById) {
+        if (yt.current?.loadVideoById && ytEl.current?.contains(yt.host)) {
           yt.current.loadVideoById(current.youtube);
           return;
         }
         const host = document.createElement('div');
         ytEl.current.append(host);
+        yt.host = host;
         yt.current = new YT.Player(host, {
           host: 'https://www.youtube-nocookie.com',
           videoId: current.youtube,
@@ -215,7 +218,7 @@ export function VinylPlayer() {
           height: '100%',
           playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
           events: {
-            onReady: (e) => p.pausers.current.add(() => e.target.pauseVideo()),
+            onReady: (e) => { yt.host = e.target.getIframe?.() ?? yt.host; p.pausers.current.add(() => e.target.pauseVideo()); },
             onStateChange: (e) => {
               p.setPlaying(e.data === 1);
               if (e.data === 0) p.next();
@@ -227,12 +230,20 @@ export function VinylPlayer() {
     return () => { cancelled = true; };
   }, [current?.key, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Closing the player stops the music.
+  // Closing the player stops the music and forgets its embeds: they left the page with the card,
+  // so the next Play builds fresh ones.
   useEffect(() => {
     if (current) return;
-    sp.current?.pause?.();
-    yt.current?.stopVideo?.();
-  }, [current]);
+    try { sp.current?.pause?.(); sp.current?.destroy?.(); } catch { /* already gone */ }
+    try { yt.current?.stopVideo?.(); yt.current?.destroy?.(); } catch { /* already gone */ }
+    sp.current = null;
+    sp.host = null;
+    yt.current = null;
+    yt.host = null;
+    p.pausers.current.clear();
+    p.setPlaying(false);
+    p.setProgress({ position: 0, duration: 0 });
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What "pause / resume" means for the source that's playing.
   p.controls.current = {
