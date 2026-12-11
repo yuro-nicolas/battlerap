@@ -23,6 +23,7 @@ import Event from './site/Event.jsx';
 const MapPage = lazy(() => import('./site/MapPage.jsx'));
 import Tournament from './site/Tournament.jsx';
 import NotFound from './site/NotFound.jsx';
+import { Loader, checkBoot } from './site/shared.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -47,10 +48,15 @@ createRoot(document.getElementById('root')).render(
           <Route path="crews/:slug" element={<Crew />} />
           <Route path="releases/:slug" element={<Release />} />
           <Route path="events/:slug" element={<Event />} />
-          <Route path="map" element={<Suspense fallback={<p className="status narrow-top">Loading the map…</p>}><MapPage /></Suspense>} />
+          <Route path="map" element={<Suspense fallback={<Loader label="Loading the map" />}><MapPage /></Suspense>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Pages without data (About, Submit, admin) drop the loading screen once drawn.
+requestAnimationFrame(() => setTimeout(checkBoot, 0));
+// Never leave it up forever.
+setTimeout(() => { const b = document.getElementById('boot'); if (b) { b.classList.add('done'); setTimeout(() => b.remove(), 400); } }, 25000);

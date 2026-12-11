@@ -1,11 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+// The loading screen (in index.html) stays up until the first page has its data.
+let pending = 0;
+let bootTimer = null;
+export function checkBoot() {
+  const boot = document.getElementById('boot');
+  if (!boot || boot.classList.contains('done')) return;
+  clearTimeout(bootTimer);
+  bootTimer = setTimeout(() => {
+    if (pending > 0) return;
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 400);
+  }, 80);
+}
+
 export function useApi(path) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   useEffect(() => {
     if (!path) return undefined;
     let live = true;
+    let settled = false;
+    pending += 1;
+    const settle = () => { if (!settled) { settled = true; pending -= 1; checkBoot(); } };
     setState((s) => ({ ...s, loading: true }));
     fetch(`/api/public${path}`)
       .then(async (res) => {
@@ -14,8 +31,9 @@ export function useApi(path) {
         return body;
       })
       .then((data) => live && setState({ data, error: null, loading: false }))
-      .catch((error) => live && setState({ data: null, error, loading: false }));
-    return () => { live = false; };
+      .catch((error) => live && setState({ data: null, error, loading: false }))
+      .finally(settle);
+    return () => { live = false; settle(); };
   }, [path]);
   return state;
 }
@@ -241,8 +259,32 @@ export function MultiSelect({ value, options, onChange, label, none }) {
   );
 }
 
-export function Status({ state, notFound = 'Not found.' }) {
-  if (state.loading && !state.data) return <p className="status">Loading…</p>;
+/**
+ * The in-page loading screen: the two bars trading turns. Waits a moment before showing,
+ * so quick pages don't flash it, and explains itself if loading drags on.
+ */
+export function Loader({ label = 'Loading' }) {
+  const [stage, setStage] = useState(0); // 0 hidden, 1 shown, 2 slow
+  useEffect(() => {
+    const show = setTimeout(() => setStage(1), 250);
+    const slow = setTimeout(() => setStage(2), 6000);
+    return () => { clearTimeout(show); clearTimeout(slow); };
+  }, []);
+  return (
+    <div className={stage ? 'loader on' : 'loader'} role="status" aria-live="polite">
+      {stage > 0 && (
+        <>
+          <div className="ld-mark small" aria-hidden="true"><i /><i /></div>
+          <p>{label}</p>
+          {stage === 2 && <p className="loader-slow">Still loading. The archive wakes up after a quiet spell, so this can take a few seconds.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Status({ state, notFound = 'Not found.', loading }) {
+  if (state.loading && !state.data) return <Loader label={loading} />;
   if (state.error?.status === 404) return <p className="status">{notFound}</p>;
   if (state.error) return <p className="status">Couldn't load this page. Check your connection and refresh.</p>;
   return null;
