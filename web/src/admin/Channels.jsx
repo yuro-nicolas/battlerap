@@ -57,7 +57,7 @@ export default function Channels({ leagueId, leagueName, onError, flash }) {
 
   return (
     <fieldset>
-      <legend>YouTube channels <span className="hint">New videos from active channels are collected every 2 hours. Battles whose names are read go live automatically.</span></legend>
+      <legend>YouTube channels <span className="hint">New videos from active channels are collected every hour. Battles whose names are read go live automatically.</span></legend>
       {sources.length > 0 ? (
         <table className="list channels">
           <thead><tr><th>Channel</th><th className="num">Videos</th><th>Last checked</th><th /></tr></thead>

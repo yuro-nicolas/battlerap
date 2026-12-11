@@ -2,7 +2,7 @@ name: Collect YouTube uploads
 
 on:
   schedule:
-    - cron: '17 */2 * * *' # every 2 hours, at minute 17 (UTC)
+    - cron: '17 * * * *' # every hour, at minute 17
   workflow_dispatch: {} # lets you run it by hand from the Actions tab
 
 concurrency:
@@ -17,7 +17,7 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     steps:
-      # Skip quietly (instead of failing every 2 hours) until both secrets are added under
+      # Skip quietly (instead of failing every hour) until both secrets are added under
       # Settings → Secrets and variables → Actions.
       - name: Check secrets
         id: secrets

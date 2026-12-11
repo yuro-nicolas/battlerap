@@ -98,7 +98,7 @@ It costs no YouTube quota and prints how the counts changed.
 
 ## Schedule it
 
-`.github/workflows/collect.yml` runs the collector every 2 hours on GitHub Actions.
+`.github/workflows/collect.yml` runs the collector every hour on GitHub Actions (each run takes under a minute and uses a few dozen of the 10,000 daily YouTube quota units).
 Add `DATABASE_URL` and `YOUTUBE_API_KEY` under **Settings → Secrets and variables → Actions** in your repo.
 You can also start it by hand from the Actions tab.
 
@@ -153,7 +153,7 @@ Everything happens in the admin panel under **Leagues**, no command line needed:
 3. Click **Add to …**, then **Collect now**. The first run pulls the channel's whole history; the videos land in the review queue.
 4. Fill in the description, banner and champions further down the same page.
 
-Active channels are also collected every 2 hours by the scheduled job. **Pause** stops collecting a channel without deleting anything.
+Active channels are also collected every hour by the scheduled job. **Pause** stops collecting a channel without deleting anything.
 
 ## League pages
 
@@ -219,7 +219,7 @@ The site already has: gzip compression, security headers, real 404 pages (so sea
 Things only you can do:
 
 1. **Admin password online**: make sure `ADMIN_PASSWORD_HASH` (and `JWT_SECRET`) are set on Render, then log in at `/admin` on the live site to confirm.
-2. **GitHub Actions secrets**: `DATABASE_URL` and `YOUTUBE_API_KEY`, so new battles keep arriving every 2 hours.
+2. **GitHub Actions secrets**: `DATABASE_URL` and `YOUTUBE_API_KEY`, so new battles keep arriving every hour.
 3. **Fill in the basics**: league hometowns (Leagues tab), a few events, and photos and bios for the best-known emcees.
 4. **Search engines**: add the site to Google Search Console and submit `https://<your site>/sitemap.xml`.
 5. **Optional**: a custom domain (set `PUBLIC_URL` to it on Render), and Render's paid plan if the free plan's sleep (about 30–60 seconds to wake after 15 idle minutes) gets in the way.
