@@ -5,11 +5,13 @@ import { matchupText, useApi, useTitle } from './shared.jsx';
 const GENERAL = [
   ['battle', 'Missing battle'],
   ['event', 'Event'],
+  ['music', 'Music'],
   ['other', 'Something else'],
 ];
 
 const HEADINGS = {
   battle: ['Send a missing battle', 'Know a battle that isn’t here yet? Paste its YouTube link.'],
+  music: ['Suggest music', 'A crew, group or label, or a record by battle emcees that isn’t on the site yet.'],
   removal: ['Request a removal', 'For leagues, emcees and photographers. Say what should come down and why; it’s handled by hand.'],
   event: ['Send an event', 'An upcoming show, or one that isn’t on record. A link to the league’s post helps it go up faster.'],
   result: ['Who won?', 'Pick the winner. Results are checked against the video or the league before they show up.'],
@@ -48,7 +50,7 @@ export default function Submit() {
   async function send(ev) {
     ev.preventDefault();
     setState({ busy: true, error: '', sent: false, existing: null });
-    const body = { ...form, type, battle_id: battleId || undefined, emcee: emceeSlug || undefined, page: type === 'removal' ? form.page : type === 'other' && !battleId ? window.location.href : undefined };
+    const body = { ...form, ...(type === 'music' && { kind: form.kind || 'release' }), type, battle_id: battleId || undefined, emcee: emceeSlug || undefined, page: type === 'removal' ? form.page : type === 'other' && !battleId ? window.location.href : undefined };
     try {
       const res = await fetch('/api/public/submissions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
@@ -148,6 +150,47 @@ export default function Submit() {
               <Field label="The card (optional)" hint="One matchup per line, like “Emcee A vs Emcee B”.">
                 <textarea rows={5} value={form.card || ''} onChange={set('card')} maxLength={2000} />
               </Field>
+            </>
+          )}
+
+          {type === 'music' && (
+            <>
+              <fieldset className="field">
+                <legend className="field-label">What is it?</legend>
+                <div className="submit-tabs inline">
+                  {[['release', 'A record'], ['crew', 'A crew or label']].map(([k, label]) => (
+                    <button key={k} type="button" aria-pressed={(form.kind || 'release') === k} className={(form.kind || 'release') === k ? 'on' : ''}
+                      onClick={() => setForm((f) => ({ ...f, kind: k }))}>{label}</button>
+                  ))}
+                </div>
+              </fieldset>
+              <Field label={(form.kind || 'release') === 'crew' ? 'Name' : 'Title'}>
+                <input required value={form.name || ''} onChange={set('name')} maxLength={160} />
+              </Field>
+              {(form.kind || 'release') === 'release' ? (
+                <>
+                  <div className="field-row">
+                    <Field label="By">
+                      <input required value={form.artist || ''} onChange={set('artist')} maxLength={200} placeholder="Artist or crew" />
+                    </Field>
+                    <Field label="Year (optional)">
+                      <input inputMode="numeric" value={form.year || ''} onChange={set('year')} maxLength={4} />
+                    </Field>
+                  </div>
+                  <Field label="Spotify or YouTube link (optional)">
+                    <input type="url" value={form.link || ''} onChange={set('link')} placeholder="https://open.spotify.com/album/…" inputMode="url" />
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="Members (optional)" hint="One per line, as they’re known.">
+                    <textarea rows={4} value={form.members || ''} onChange={set('members')} maxLength={1000} />
+                  </Field>
+                  <Field label="Link to their page (optional)">
+                    <input type="url" value={form.link || ''} onChange={set('link')} placeholder="https://" inputMode="url" />
+                  </Field>
+                </>
+              )}
             </>
           )}
 

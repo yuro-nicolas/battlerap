@@ -112,7 +112,7 @@ export default function Emcee() {
           </section>
         )}
 
-        {e.music && (e.music.releases.length > 0 || e.music.features.length > 0 || e.music.crews.length > 0) && (
+        {e.music && (e.music.releases.length > 0 || e.music.features.length > 0 || e.music.crews.length > 0 || e.music.worked_with?.length > 0) && (
           <section className="emcee-music">
             <h2 className="section-title">Music</h2>
             {e.music.crews.length > 0 && (
@@ -134,6 +134,25 @@ export default function Emcee() {
                         <span>
                           <strong>{f.title}</strong>
                           <span>{f.release_artist}, {f.release_title}{f.year ? ` (${f.year})` : ''}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {e.music.worked_with?.length > 0 && (
+              <>
+                <h3 className="subhead">Worked with</h3>
+                <ul className="worked">
+                  {e.music.worked_with.map((w) => (
+                    <li key={w.slug}>
+                      <Link to={w.battles ? `/compare?a=${e.slug}&b=${w.slug}` : `/emcees/${w.slug}`} className={w.battles ? 'rival' : ''}>
+                        <span className="w-photo">{w.photo_url ? <img src={w.photo_url} alt="" loading="lazy" /> : w.name[0]}</span>
+                        <span className="w-body">
+                          <strong>{w.name}</strong>
+                          <span>{w.tracks} {w.tracks === 1 ? 'track' : 'tracks'} together</span>
+                          {w.battles > 0 && <span className="w-battled">Also battled{w.first_battle_year ? ` in ${w.first_battle_year}` : ''}</span>}
                         </span>
                       </Link>
                     </li>

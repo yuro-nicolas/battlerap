@@ -308,3 +308,12 @@ ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_requested_at TIMESTAMPTZ;
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_expires_at TIMESTAMPTZ;
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_last_ping_at TIMESTAMPTZ;
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS push_error TEXT;
+
+-- Releases imported from MusicBrainz remember where they came from, so they aren't imported twice.
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS musicbrainz_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS releases_musicbrainz ON releases (musicbrainz_id) WHERE musicbrainz_id IS NOT NULL;
+
+-- Fans can suggest crews and releases.
+ALTER TABLE submissions DROP CONSTRAINT IF EXISTS submissions_type_check;
+ALTER TABLE submissions ADD CONSTRAINT submissions_type_check
+  CHECK (type IN ('event', 'result', 'battle', 'league', 'emcee', 'correction', 'removal', 'music'));

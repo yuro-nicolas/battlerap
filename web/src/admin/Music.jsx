@@ -218,6 +218,103 @@ function ReleaseEditor({ id, onBack, onError, flash }) {
   );
 }
 
+const KIND_LABEL = { album: 'Album', ep: 'EP', single: 'Single', mixtape: 'Mixtape' };
+
+/** Search MusicBrainz for an artist, tick their releases, import them with tracklists and covers. */
+function MbImport({ onDone, onError, flash }) {
+  const [q, setQ] = useState('');
+  const [artists, setArtists] = useState(null);
+  const [artist, setArtist] = useState(null);
+  const [groups, setGroups] = useState(null);
+  const [picked, setPicked] = useState(new Set());
+  const [by, setBy] = useState('');
+  const [busy, setBusy] = useState('');
+  const [log, setLog] = useState([]);
+
+  async function search(e) {
+    e.preventDefault();
+    setBusy('search'); setArtist(null); setGroups(null);
+    try { setArtists(await api(`/admin/music/mb/artists?q=${encodeURIComponent(q)}`)); } catch (err) { onError(err); } finally { setBusy(''); }
+  }
+  async function choose(a) {
+    setArtist(a); setBy(a.name); setPicked(new Set()); setLog([]); setBusy('groups');
+    try { setGroups(await api(`/admin/music/mb/artists/${a.id}/groups`)); } catch (err) { onError(err); } finally { setBusy(''); }
+  }
+  async function importPicked() {
+    setBusy('import');
+    const list = groups.filter((g) => picked.has(g.id));
+    for (const g of list) {
+      try {
+        const r = await api('/admin/music/mb/import', { method: 'POST', body: { group_id: g.id, artist: by } });
+        setLog((l) => [...l, `Imported ${r.title}: ${r.tracks} tracks${r.cover ? ', with cover' : ''}`]);
+        setGroups((gs) => gs.map((x) => (x.id === g.id ? { ...x, imported: r.slug } : x)));
+      } catch (err) {
+        setLog((l) => [...l, `${g.title}: ${err.message}`]);
+      }
+    }
+    setPicked(new Set());
+    setBusy('');
+    flash(`Imported ${list.length} from MusicBrainz. Add Spotify or YouTube links to make them playable.`);
+    onDone();
+  }
+
+  return (
+    <fieldset className="mb-import">
+      <legend>Import from MusicBrainz <span className="hint">Free, open music data: titles, years, tracklists, featured artists, and covers from the Cover Art Archive.</span></legend>
+      <form className="row-actions" onSubmit={search}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Artist or group name" aria-label="Artist or group name" />
+        <button className="primary" disabled={q.trim().length < 2 || !!busy}>{busy === 'search' ? 'Searching…' : 'Search'}</button>
+      </form>
+      {artists && !artist && (
+        artists.length === 0 ? <p className="empty">No artists found. Try another spelling.</p> : (
+          <ul className="mb-artists">
+            {artists.map((a) => (
+              <li key={a.id}><button type="button" onClick={() => choose(a)}>
+                <strong>{a.name}</strong>
+                <span>{[a.type, a.disambiguation, a.area || a.country, a.since && `since ${a.since}`].filter(Boolean).join(', ')}</span>
+              </button></li>
+            ))}
+          </ul>
+        )
+      )}
+      {artist && (
+        <div className="mb-groups">
+          <p><button type="button" className="link" onClick={() => setArtist(null)}>Other artists</button> / <strong>{artist.name}</strong></p>
+          {busy === 'groups' && <p className="empty">Loading releases…</p>}
+          {groups && groups.length === 0 && <p className="empty">MusicBrainz has no albums, EPs or singles for this artist yet.</p>}
+          {groups && groups.length > 0 && (
+            <>
+              <label>Credit them as <span className="hint">How the “By” line reads, e.g. a crew name or “A & B”</span>
+                <input value={by} onChange={(e) => setBy(e.target.value)} />
+              </label>
+              <ul className="mb-list">
+                {groups.map((g) => (
+                  <li key={g.id}>
+                    <label className={g.imported ? 'done' : ''}>
+                      <input type="checkbox" disabled={!!g.imported || busy === 'import'} checked={picked.has(g.id)}
+                        onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(g.id); else n.delete(g.id); return n; })} />
+                      <span className="mb-title">{g.title}</span>
+                      <span className="mb-meta">{[KIND_LABEL[g.kind], g.year, ...g.secondary].filter(Boolean).join(', ')}</span>
+                      {g.imported && <a href={`/releases/${g.imported}`} target="_blank" rel="noreferrer">Imported</a>}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <div className="row-actions">
+                <button type="button" className="primary" disabled={!picked.size || !!busy} onClick={importPicked}>
+                  {busy === 'import' ? 'Importing… (about a second each)' : `Import ${picked.size || ''} selected`}
+                </button>
+                <button type="button" onClick={() => setPicked(new Set(groups.filter((g) => !g.imported).map((g) => g.id)))} disabled={!!busy}>Select all</button>
+              </div>
+              {log.length > 0 && <ul className="mb-log">{log.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+            </>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 export default function Music({ onAuthError }) {
   const [tab, setTab] = useState('crews');
   const [crews, setCrews] = useState([]);
@@ -225,7 +322,8 @@ export default function Music({ onAuthError }) {
   const [places, setPlaces] = useState([]);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
-  const flash = (text, kind = 'ok') => { setNotice({ text, kind }); setTimeout(() => setNotice(null), 4000); };
+  const [importing, setImporting] = useState(false);
+  const flash = (text, kind = 'ok') => { setNotice({ text, kind }); setTimeout(() => setNotice(null), 5000); };
   const onError = useCallback((err) => { onAuthError(err); flash(err.message, 'error'); }, [onAuthError]);
   const load = useCallback(() => {
     api('/admin/music/crews').then(setCrews).catch(onError);
@@ -240,12 +338,14 @@ export default function Music({ onAuthError }) {
 
   return (
     <section>
-      <h2>Music <button className="primary small" onClick={() => setEditing('new')}>{tab === 'crews' ? 'Add crew' : 'Add release'}</button></h2>
+      <h2>Music <button className="primary small" onClick={() => setEditing('new')}>{tab === 'crews' ? 'Add crew' : 'Add release'}</button>
+        {tab === 'releases' && <button className="small" onClick={() => setImporting(!importing)}>{importing ? 'Close import' : 'Import from MusicBrainz'}</button>}</h2>
       <div className="tabs">
         <button className={tab === 'crews' ? 'tab active' : 'tab'} onClick={() => setTab('crews')}>Crews and labels<span className="count">{crews.length}</span></button>
         <button className={tab === 'releases' ? 'tab active' : 'tab'} onClick={() => setTab('releases')}>Releases<span className="count">{releases.length}</span></button>
       </div>
       {note}
+      {tab === 'releases' && importing && <MbImport onDone={load} onError={onError} flash={flash} />}
       {tab === 'crews' ? (
         crews.length === 0 ? <p className="empty">No crews yet.</p> : (
           <table className="list">

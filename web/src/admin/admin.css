@@ -244,3 +244,18 @@ body { margin: 0; }
 .admin .live.wait { color: var(--warn); }
 .admin .live.err { color: var(--err); display: block; max-width: 260px; }
 .admin .live.off { color: var(--muted); }
+.admin h2 .small + .small, .admin h2 .primary.small + .small { margin-left: 8px; vertical-align: middle; }
+.admin .mb-import { margin-bottom: 16px; display: grid; gap: 10px; }
+.admin .mb-import form input { flex: 1; max-width: 420px; }
+.admin .mb-artists, .admin .mb-list, .admin .mb-log { list-style: none; margin: 0; padding: 0; }
+.admin .mb-artists button { display: grid; width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; border: 0; background: none; }
+.admin .mb-artists button:hover { background: #f1f1ec; }
+.admin .mb-artists span { color: var(--muted); font-size: 12px; }
+.admin .mb-list { max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.admin .mb-list label { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.admin .mb-list label.done { color: var(--muted); }
+.admin .mb-meta { color: var(--muted); font-size: 12px; }
+.admin .mb-log li { font-size: 12px; color: var(--muted); }
+.admin .mb-groups { display: grid; gap: 10px; }
+.admin .mb-groups > label { display: grid; gap: 4px; max-width: 420px; }
+.admin .kind-music { background: #eef7ff; color: #1d4f91; }

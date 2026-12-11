@@ -213,6 +213,12 @@ Admin, **Music** tab:
 - **Crews and labels**: name, kind, founded, hometown, description, links, a logo or photo, and the members (name, role, years). Write names as they're known; any name that matches an emcee's spelling links to their profile by itself, including names added later.
 - **Releases**: paste the Spotify album link and click **Fill from Spotify** for the title and cover, set who it's by ("Crew", or "A & B"), then the tracks. Each track can have a Spotify track link and/or a YouTube video; **Paste a tracklist** adds titles in one go ("Title - feat. Someone" fills the featuring column). Covers come from an upload, else Spotify, else the first track's YouTube thumbnail. No lyrics.
 
+**Collaborations**: everyone credited on a track (plus the release's main artist) counts as working together. Emcee profiles list who they've **worked with** (with a note when they've also battled), head-to-head pages show tracks they're **on record together**, and the Music page has **Rivals on record**: emcees who battled each other and share a track. Crew credits aren't spread to every member.
+
+**Import from MusicBrainz** (Music tab, Releases): search an artist, tick their albums, EPs and singles, and import them with titles, years, tracklists, featured artists and covers from the Cover Art Archive. MusicBrainz is open data; the import keeps to its one-request-a-second limit and won't import the same release twice. Add Spotify or YouTube links afterwards to make tracks playable.
+
+**Fans can suggest music** from /submit (Music tab): a record (title, artist, year, Spotify or YouTube link) or a crew (name, members). Suggestions land in the Inbox; accepting creates the release or crew, which you can then fill in from the Music tab.
+
 **The vinyl player** sits in the bottom-right corner and keeps playing while visitors browse. The record spins with the music, with the cover as its label and the tonearm dropping onto it. Spotify tracks play in Spotify's own player inside the card (visitors press play there; logged-in Spotify users hear full songs, others usually get previews). Tracks only on YouTube play in YouTube's player in the card. Play a whole release, a single track, or a crew's releases; the queue moves on by itself when a track ends.
 
 ## Emcee profiles

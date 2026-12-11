@@ -1246,3 +1246,30 @@ button.pill:hover { border-color: var(--text); }
 .vinyl.sm { width: 38px; height: 38px; }
 .vinyl.sm .tonearm { display: none; }
 @media (max-width: 860px) { .music-player.docked { left: auto; right: 8px; } }
+
+/* Collaborations */
+.worked { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.worked a { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; padding: 10px; border-radius: var(--radius); border: 1px solid var(--line); }
+.worked a:hover { border-color: var(--text); }
+.worked a.rival { border-color: color-mix(in srgb, var(--yellow) 45%, var(--line)); }
+.w-photo { width: 48px; height: 48px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--raised); font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.25rem; color: var(--muted); }
+.w-photo img { width: 100%; height: 100%; object-fit: cover; }
+.w-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.w-body strong { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.125rem; line-height: 1.1; }
+.w-body span { color: var(--muted); font-size: 0.8125rem; }
+.w-body .w-battled { color: var(--yellow); font-weight: 700; }
+
+.rivals { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.rival-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radius); background: var(--raised); border: 1px solid var(--line); }
+.rival-card:hover { border-color: #4a4a4a; }
+.rival-faces { display: flex; }
+.rf { width: 64px; height: 64px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-family: var(--tight); font-stretch: 75%; font-weight: 900; font-size: 1.75rem; color: #000; border: 3px solid var(--raised); }
+.rf img { width: 100%; height: 100%; object-fit: cover; }
+.rf.a { background: var(--magenta); }
+.rf.b { background: var(--cyan); margin-left: -14px; }
+.rival-names { font-family: var(--tight); font-stretch: 75%; font-weight: 800; font-size: 1.5rem; line-height: 1.05; text-transform: uppercase; }
+.rival-names .a { color: var(--magenta); }
+.rival-names .b { color: var(--cyan); }
+.rival-names .vs { color: var(--muted); font-size: 0.7em; }
+.rival-story { color: #cfcfcf; font-size: 0.875rem; }
+.submit-tabs.inline { margin: 4px 0 0; }

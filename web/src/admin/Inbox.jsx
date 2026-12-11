@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const TABS = [['pending', 'To review'], ['approved', 'Accepted'], ['rejected', 'Dismissed']];
-const KIND = { removal: 'Removal request', event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
+const KIND = { music: 'Music', removal: 'Removal request', event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
 const kindOf = (s) => (s.type === 'correction' ? s.payload.kind : s.type);
 
 const ytLink = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -17,6 +17,7 @@ function Item({ sub, leagues, onDone, onError }) {
     winner_side: p.winner_side,
     proof_url: p.proof_url || '',
     new_name: p.new_name || '',
+    m_name: p.name || '', m_artist: p.artist || '', m_members: p.members || '', m_year: p.year ? String(p.year) : '',
     ev_name: p.name || '', ev_date: p.date || '', ev_city: p.city || '', ev_venue: p.venue || '', ev_card: p.card || '',
   });
   const [busy, setBusy] = useState(false);
@@ -30,6 +31,7 @@ function Item({ sub, leagues, onDone, onError }) {
         if (kind === 'battle') body = { names: edits.names.trim(), league_id: edits.league_id || null };
         if (kind === 'result') body = { winner_side: Number(edits.winner_side), proof_url: edits.proof_url.trim() };
         if (kind === 'name') body = { new_name: edits.new_name.trim() };
+        if (kind === 'music') body = { name: edits.m_name, artist: edits.m_artist, members: edits.m_members, year: edits.m_year || null };
         if (kind === 'event') body = { name: edits.ev_name, date: edits.ev_date, city: edits.ev_city, venue: edits.ev_venue, card: edits.ev_card, league_id: edits.league_id || null };
       }
       await api(`/admin/submissions/${sub.id}/${action}`, { method: 'POST', body });
@@ -41,7 +43,7 @@ function Item({ sub, leagues, onDone, onError }) {
     }
   }
 
-  const acceptLabel = { removal: 'Mark done', event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
+  const acceptLabel = { music: p.kind === 'crew' ? 'Add crew' : 'Add release', removal: 'Mark done', event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
   return (
     <li className="inbox-item">
       <header className="inbox-head">
@@ -127,6 +129,25 @@ function Item({ sub, leagues, onDone, onError }) {
             {' '}should be{' '}
             {pending ? <input className="name" value={edits.new_name} onChange={set('new_name')} /> : <strong>{p.new_name}</strong>}
           </p>
+        </div>
+      )}
+
+      {kind === 'music' && (
+        <div className="inbox-body">
+          <p className="muted">{p.kind === 'crew' ? 'A crew or label' : 'A record'}</p>
+          {pending ? (
+            <div className="inbox-fields ev">
+              <label>{p.kind === 'crew' ? 'Name' : 'Title'} <input value={edits.m_name} onChange={set('m_name')} /></label>
+              {p.kind === 'crew'
+                ? <label className="wide">Members <textarea rows={3} value={edits.m_members} onChange={set('m_members')} /></label>
+                : <>
+                    <label>By <input value={edits.m_artist} onChange={set('m_artist')} /></label>
+                    <label>Year <input value={edits.m_year} onChange={set('m_year')} /></label>
+                  </>}
+            </div>
+          ) : <p><strong>{p.name}</strong>{p.artist && ` by ${p.artist}`}</p>}
+          {p.link && <p>Link: <a href={p.link} target="_blank" rel="noreferrer">{p.link}</a></p>}
+          {pending && <p className="muted">Adding it creates the {p.kind === 'crew' ? 'crew' : 'release'}; open it in the Music tab afterwards to fill in the rest.</p>}
         </div>
       )}
 

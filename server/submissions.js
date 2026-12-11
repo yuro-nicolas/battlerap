@@ -5,6 +5,7 @@ import { query } from '../src/db.js';
 import { getVideos, parseVideoId } from '../src/youtube.js';
 import { parseTitle } from '../src/parser.js';
 import { HttpError, tx, approveVideo, setBattleResult, renameEmcee, sidesFromText, saveEvent } from './services.js';
+import { saveCrew, saveRelease } from './music.js';
 
 export { sidesFromText };
 
@@ -82,6 +83,18 @@ async function validate(body) {
         type: 'event',
         payload: { name, date, league_id: leagueId, venue: text(body.venue, 160), city: text(body.city, 120), source_url: httpsLink(body.source_url), card, note },
       };
+    }
+    case 'music': {
+      const kind = body.kind === 'crew' ? 'crew' : 'release';
+      const name = text(body.name, 160);
+      if (!name) throw new HttpError(400, kind === 'crew' ? 'Write the crew’s name' : 'Write the title');
+      const artist = kind === 'release' ? text(body.artist, 200) : null;
+      if (kind === 'release' && !artist) throw new HttpError(400, 'Who is it by?');
+      const link = httpsLink(body.link);
+      if (link && kind === 'release' && !/open\.spotify\.com|youtube\.com|youtu\.be/.test(link)) throw new HttpError(400, 'Use a Spotify or YouTube link');
+      const year = body.year ? Number(body.year) : null;
+      if (year !== null && (!Number.isInteger(year) || year < 1970 || year > new Date().getFullYear() + 1)) throw new HttpError(400, 'The year should look like 2019');
+      return { type: 'music', payload: { kind, name, artist, link, year, members: text(body.members, 1000), note } };
     }
     case 'removal': {
       const page = text(body.page, 300);
@@ -206,6 +219,22 @@ export async function acceptSubmission(id, edits = {}) {
         sourceUrl: edits.proof_url ?? p.proof_url,
       });
       applied = { battle_id: p.battle_id, ...res };
+    } else if (sub.type === 'music') {
+      const m = { ...p, ...edits };
+      if (m.kind === 'crew') {
+        const members = String(m.members ?? '').split(/\n|,/).map((x) => x.trim()).filter(Boolean).map((name) => ({ name }));
+        const crew = await saveCrew(client, null, { name: m.name, kind: 'crew', members, links: {}, description: null });
+        applied = { crew: crew.slug };
+      } else {
+        const link = String(m.link ?? '');
+        const rel = await saveRelease(client, null, {
+          title: m.name, artist: m.artist, year: m.year, kind: m.release_kind || 'album',
+          spotify_url: /open\.spotify\.com/.test(link) ? link : null,
+          youtube_url: /youtube\.com|youtu\.be/.test(link) ? link : null,
+          tracks: [],
+        });
+        applied = { release: rel.slug };
+      }
     } else if (sub.type === 'event') {
       const merged = { ...p, ...edits };
       const e = await saveEvent(client, null, merged);

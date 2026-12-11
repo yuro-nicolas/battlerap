@@ -5,6 +5,7 @@ import { normalizeAlias } from '../src/parser.js';
 import { findPlace } from '../src/places.js';
 import { parseVideoId } from '../src/youtube.js';
 import { HttpError, tx, slugify, imageType } from './services.js';
+import { musicbrainzRouter } from './musicbrainz.js';
 
 export const CREW_LINKS = ['facebook', 'instagram', 'youtube', 'spotify'];
 const KINDS = ['crew', 'group', 'label'];
@@ -219,7 +220,7 @@ export function musicRouter() {
              FROM crews c ORDER BY c.name`),
       query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.id DESC LIMIT 60`),
     ]);
-    res.json({ crews: crews.rows, releases: releases.rows });
+    res.json({ crews: crews.rows, releases: releases.rows, rivals: await rivalsOnRecord() });
   });
 
   r.get('/crews/:slug', async (req, res) => {
@@ -278,11 +279,83 @@ export function musicRouter() {
   return r;
 }
 
+// Who is credited on each track: the track's own credits plus the release's main artist, matched to
+// emcees through every spelling they're known by. Crew credits aren't expanded to every member.
+const TRACK_CREDITS = `
+  SELECT DISTINCT t.id AS track_id, t.title, t.position, t.spotify_url, t.youtube_id,
+         r.id AS release_id, r.slug AS release_slug, r.title AS release_title, r.artist AS release_artist, r.year, a.emcee_id
+  FROM tracks t
+  JOIN releases r ON r.id = t.release_id
+  CROSS JOIN LATERAL unnest(t.artist_keys || r.artist_keys) AS k(key)
+  JOIN emcee_aliases a ON a.normalized_alias = k.key`;
+const PHOTO = (e) => `CASE WHEN ${e}.photo_version > 0 THEN '/media/emcees/' || ${e}.slug || '?v=' || ${e}.photo_version END`;
+
+/** Emcees this one shares tracks with, and whether they also battled each other. */
+export async function workedWith(emceeId) {
+  const { rows } = await query(
+    `WITH c AS (${TRACK_CREDITS})
+     SELECT e.slug, e.display_name AS name, ${PHOTO('e')} AS photo_url,
+            count(DISTINCT me.track_id)::int AS tracks, max(me.year) AS last_year,
+            (SELECT count(DISTINCT b.id)::int FROM battle_participants p1
+             JOIN battle_participants p2 ON p2.battle_id = p1.battle_id AND p2.side <> p1.side
+             JOIN battles b ON b.id = p1.battle_id AND b.status = 'published'
+             WHERE p1.emcee_id = $1 AND p2.emcee_id = e.id) AS battles,
+            (SELECT min(extract(year FROM b.battle_date))::int FROM battle_participants p1
+             JOIN battle_participants p2 ON p2.battle_id = p1.battle_id AND p2.side <> p1.side
+             JOIN battles b ON b.id = p1.battle_id AND b.status = 'published'
+             WHERE p1.emcee_id = $1 AND p2.emcee_id = e.id) AS first_battle_year
+     FROM c me JOIN c other ON other.track_id = me.track_id AND other.emcee_id <> me.emcee_id
+     JOIN emcees e ON e.id = other.emcee_id
+     WHERE me.emcee_id = $1
+     GROUP BY e.id ORDER BY tracks DESC, last_year DESC NULLS LAST, e.display_name LIMIT 24`, [emceeId]);
+  return rows;
+}
+
+/** Tracks two emcees are both credited on. */
+export async function onRecordTogether(aId, bId) {
+  const { rows } = await query(
+    `WITH c AS (${TRACK_CREDITS})
+     SELECT DISTINCT x.track_id, x.title, x.position, x.spotify_url, x.youtube_id, x.release_slug, x.release_title, x.release_artist, x.year,
+            (SELECT ${COVER.replace(' AS cover', '')} FROM releases r WHERE r.id = x.release_id) AS cover
+     FROM c x JOIN c y ON y.track_id = x.track_id
+     WHERE x.emcee_id = $1 AND y.emcee_id = $2
+     ORDER BY x.year DESC NULLS LAST, x.position`, [aId, bId]);
+  return rows.map(({ track_id: _t, ...r }) => r);
+}
+
+/** Pairs who battled each other and are also on a track together. */
+export async function rivalsOnRecord(limit = 12) {
+  const { rows } = await query(
+    `WITH c AS (${TRACK_CREDITS}),
+     pairs AS (
+       SELECT x.emcee_id AS a, y.emcee_id AS b, count(DISTINCT x.track_id)::int AS tracks, max(x.year) AS track_year,
+              (array_agg(x.release_slug ORDER BY x.year DESC NULLS LAST))[1] AS release_slug,
+              (array_agg(x.title ORDER BY x.year DESC NULLS LAST))[1] AS track_title
+       FROM c x JOIN c y ON y.track_id = x.track_id AND x.emcee_id < y.emcee_id
+       GROUP BY 1, 2
+     ),
+     battled AS (
+       SELECT pr.a, pr.b, count(DISTINCT bt.id)::int AS battles, min(extract(year FROM bt.battle_date))::int AS battle_year
+       FROM pairs pr
+       JOIN battle_participants p1 ON p1.emcee_id = pr.a
+       JOIN battle_participants p2 ON p2.battle_id = p1.battle_id AND p2.emcee_id = pr.b AND p2.side <> p1.side
+       JOIN battles bt ON bt.id = p1.battle_id AND bt.status = 'published'
+       GROUP BY 1, 2
+     )
+     SELECT ea.slug AS a_slug, ea.display_name AS a_name, ${PHOTO('ea')} AS a_photo,
+            eb.slug AS b_slug, eb.display_name AS b_name, ${PHOTO('eb')} AS b_photo,
+            pairs.tracks, pairs.track_year, pairs.track_title, pairs.release_slug, battled.battles, battled.battle_year
+     FROM pairs JOIN battled USING (a, b)
+     JOIN emcees ea ON ea.id = pairs.a JOIN emcees eb ON eb.id = pairs.b
+     ORDER BY battled.battles + pairs.tracks DESC, pairs.track_year DESC NULLS LAST LIMIT $1`, [limit]);
+  return rows;
+}
+
 /** Music for an emcee's profile: their releases and tracks they're featured on. */
 export async function musicForEmcee(emceeId) {
   const { rows } = await query('SELECT normalized_alias FROM emcee_aliases WHERE emcee_id = $1', [emceeId]);
   const keys = rows.map((x) => x.normalized_alias);
-  if (!keys.length) return { releases: [], features: [], crews: [] };
+  if (!keys.length) return { releases: [], features: [], crews: [], worked_with: [] };
   const [releases, features, crews] = await Promise.all([
     query(`SELECT ${RELEASE_CARD} FROM releases r WHERE r.artist_keys && $1 ORDER BY r.year DESC NULLS LAST, r.id DESC`, [keys]),
     query(`SELECT t.title, t.position, t.spotify_url, t.youtube_id, t.artist, r.slug AS release_slug, r.title AS release_title, r.artist AS release_artist, r.year, ${COVER}
@@ -291,7 +364,7 @@ export async function musicForEmcee(emceeId) {
            ORDER BY r.year DESC NULLS LAST, t.position LIMIT 40`, [keys]),
     query(`SELECT DISTINCT c.name, c.slug, c.kind, m.role FROM crew_members m JOIN crews c ON c.id = m.crew_id WHERE m.name_key = ANY($1) ORDER BY c.name`, [keys]),
   ]);
-  return { releases: releases.rows, features: features.rows, crews: crews.rows };
+  return { releases: releases.rows, features: features.rows, crews: crews.rows, worked_with: await workedWith(emceeId) };
 }
 
 export function musicAdminRouter() {
@@ -352,6 +425,7 @@ export function musicAdminRouter() {
     res.json({ ok: true });
   });
   r.get('/spotify-info', async (req, res) => res.json(await spotifyInfo(req.query.url)));
+  r.use('/mb', musicbrainzRouter());
 
   const raw = express.raw({ type: ['image/webp', 'image/jpeg', 'image/png'], limit: '1100kb' });
   r.put('/crews/:id/image', raw, async (req, res) => res.json(await tx((c) => saveImage(c, 'crew', id(req.params.id), req.body))));

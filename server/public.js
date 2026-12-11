@@ -4,7 +4,7 @@ import { query } from '../src/db.js';
 import { HttpError } from './services.js';
 import { publicSubmissionsRouter } from './submissions.js';
 import { eventsRouter, upcomingEvents } from './events.js';
-import { musicRouter, musicForEmcee } from './music.js';
+import { musicRouter, musicForEmcee, onRecordTogether } from './music.js';
 import { normalizeAlias } from '../src/parser.js';
 
 const PAGE = 30;
@@ -637,7 +637,7 @@ export function publicRouter() {
       .slice(0, 20);
 
     const strip = ({ id, battles, ...p }) => p;
-    res.json({ a: strip(a), b: strip(b), meetings, teammates, common });
+    res.json({ a: strip(a), b: strip(b), meetings, teammates, common, on_record: await onRecordTogether(a.id, b.id) });
   });
 
   return r;

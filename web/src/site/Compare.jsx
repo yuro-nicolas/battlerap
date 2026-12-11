@@ -174,6 +174,29 @@ export default function Compare() {
             )}
           </section>
 
+          {d.on_record?.length > 0 && (
+            <section>
+              <h2 className="section-title">On record together</h2>
+              <p className="status">
+                {d.meetings.length > 0 ? 'They battled each other and share ' : 'They share '}
+                {d.on_record.length === 1 ? 'one track' : `${d.on_record.length} tracks`}.
+              </p>
+              <ul className="features">
+                {d.on_record.map((t) => (
+                  <li key={`${t.release_slug}-${t.position}`}>
+                    <Link to={`/releases/${t.release_slug}`}>
+                      {t.cover ? <img src={t.cover} alt="" loading="lazy" /> : <span className="f-blank" />}
+                      <span>
+                        <strong>{t.title}</strong>
+                        <span>{t.release_artist}, {t.release_title}{t.year ? ` (${t.year})` : ''}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {d.common.length > 0 && (
             <section>
               <h2 className="section-title">Opponents they both faced</h2>
