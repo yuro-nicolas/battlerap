@@ -1371,3 +1371,18 @@ button.pill:hover { border-color: var(--text); }
 .music-player:not(.big) .player-top { column-gap: 22px; }
 .music-player:not(.big) .player-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 @media (max-width: 860px) { .music-player:not(.big):not(.docked) { width: auto; } }
+
+/* Tonearm follows the song; the card pops up, and drops away on close */
+.vinyl.arm-driven .tonearm { transition: transform 0.9s cubic-bezier(.3,.7,.3,1); }
+.music-player:not(.big):not(.docked) { animation: card-up 0.36s cubic-bezier(.2,.9,.25,1.15); transform-origin: 80% 100%; }
+@keyframes card-up { from { opacity: 0; transform: translateY(28px) scale(0.94); } to { opacity: 1; transform: none; } }
+/* Closing: the arm lifts back first (0.35s), then the card drops and fades. */
+.music-player:not(.big).closing { animation: card-down 0.3s ease-in 0.36s forwards; pointer-events: none; }
+@keyframes card-down { to { opacity: 0; transform: translateY(36px) scale(0.94); } }
+.music-player.big.closing, .music-player.big.shrinking { animation: deck-out 0.22s ease-in forwards; }
+@keyframes deck-out { to { opacity: 0; transform: scale(0.985); } }
+.music-player.big.closing { animation-delay: 0.36s; }
+@media (prefers-reduced-motion: reduce) {
+  .music-player:not(.big):not(.docked), .music-player.closing, .music-player.big.closing, .music-player.big.shrinking { animation: none; }
+  .vinyl.arm-driven .tonearm { transition: none; }
+}

@@ -82,7 +82,14 @@ export function PlayerProvider({ children }) {
   }, []);
   const next = useCallback(() => setIndex((i) => (i + 1 < queue.length ? i + 1 : i)), [queue.length]);
   const prev = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
-  const close = useCallback(() => { setQueue([]); setIndex(0); setPlaying(false); setDocked(false); setBig(false); }, []);
+  const [closing, setClosing] = useState(false); // the arm lifts and the card drops before it goes
+  const finishClose = useCallback(() => { setQueue([]); setIndex(0); setPlaying(false); setDocked(false); setBig(false); setClosing(false); }, []);
+  const close = useCallback(() => {
+    pausers.current.forEach((pause) => pause());
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { finishClose(); return; }
+    setClosing(true);
+    setTimeout(finishClose, 700);
+  }, [finishClose]);
   // A battle video started: pause the music and fold the card out of the video's way.
   const pauseForVideo = useCallback(() => {
     pausers.current.forEach((pause) => pause());
@@ -91,29 +98,39 @@ export function PlayerProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress, controls,
-    play: (items, start) => { setDocked(false); play(items, start); },
+    queue, index, current: queue[index] ?? null, playing, open, docked, pausers, big, progress, controls, closing,
+    play: (items, start) => { setDocked(false); setClosing(false); play(items, start); },
     // Pause or resume whatever is loaded (Spotify or YouTube).
     toggle: () => { setDocked(false); controls.current?.toggle(); },
     next, prev, close, setIndex, setPlaying, setOpen, setDocked, pauseForVideo, setBig, setProgress,
-  }), [queue, index, playing, open, docked, big, progress, play, next, prev, close, pauseForVideo]);
+  }), [queue, index, playing, open, docked, big, progress, closing, play, next, prev, close, pauseForVideo]);
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
 
 /** The record: cover art as its label; spins while music plays. */
-export function Vinyl({ cover, spinning, size = 'md' }) {
+export function Vinyl({ cover, spinning, size = 'md', arm = null }) {
   return (
-    <span className={`vinyl ${size}${spinning ? ' spinning' : ''}`} aria-hidden="true">
+    <span className={`vinyl ${size}${spinning ? ' spinning' : ''}${arm !== null ? ' arm-driven' : ''}`} aria-hidden="true">
       <span className="vinyl-disc">
         <span className="vinyl-label">{cover ? <img src={cover} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}</span>
       </span>
-      <svg className="tonearm" viewBox="0 0 60 100">
+      <svg className="tonearm" viewBox="0 0 60 100" style={arm !== null ? { transform: `rotate(${arm}deg)` } : undefined}>
         <circle cx="48" cy="10" r="7" />
         <path d="M48 10 L44 70 L30 88" />
         <rect x="24" y="84" width="12" height="9" rx="2" transform="rotate(30 30 88)" />
       </svg>
     </span>
   );
+}
+
+/** False for a moment after mounting, so the tonearm visibly swings in instead of appearing in place. */
+function useLanded(delay = 380) {
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLanded(true), delay);
+    return () => clearTimeout(t);
+  }, [delay]);
+  return landed;
 }
 
 const clock = (ms) => {
@@ -125,9 +142,10 @@ const clock = (ms) => {
  * The big deck: plinth, platter, the record spinning at 33⅓, and a tonearm that drops onto the
  * outer groove when a song starts and creeps toward the label as it plays.
  */
-export function Turntable({ cover, spinning, progress }) {
+export function Turntable({ cover, spinning, progress, parked = false }) {
+  const landed = useLanded();
   const frac = progress.duration > 0 ? Math.min(1, progress.position / progress.duration) : 0;
-  const onRecord = spinning || frac > 0;
+  const onRecord = landed && !parked && (spinning || frac > 0);
   const angle = onRecord ? 29 + frac * 15 : 4; // degrees from the rest position
   return (
     <div className="deck" aria-hidden="true">
@@ -159,6 +177,7 @@ export function VinylPlayer() {
   const sp = useRef(null); // Spotify controller
   const yt = useRef(null); // YouTube player
   const ended = useRef(false);
+  const shrinkRef = useRef(null);
   const [preview, setPreview] = useState(false); // Spotify only gave a 30-second preview
   const source = current ? (current.spotify ? 'spotify' : current.youtube ? 'youtube' : null) : null;
 
@@ -272,16 +291,35 @@ export function VinylPlayer() {
   // The big view: Escape closes it, and the page behind doesn't scroll.
   useEffect(() => {
     if (!p.big) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') p.setBig(false); };
+    const onKey = (e) => { if (e.key === 'Escape') shrinkRef.current?.(); };
     document.addEventListener('keydown', onKey);
     const before = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = before; };
   }, [p.big]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The small record's arm: parked at rest, then on the outer groove, creeping in as the song plays.
+  const [armReady, setArmReady] = useState(false);
+  useEffect(() => {
+    setArmReady(false);
+    const t = setTimeout(() => setArmReady(true), 380);
+    return () => clearTimeout(t);
+  }, [current?.key]);
+  const frac = p.progress.duration > 0 ? Math.min(1, p.progress.position / p.progress.duration) : 0;
+  const smallArm = !armReady || p.closing || !(playing || frac > 0) ? -9 : 1 + frac * 9;
+
+  // Shrinking the big view: fade the deck out first.
+  const [shrinking, setShrinking] = useState(false);
+  const shrink = useCallback(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { p.setBig(false); return; }
+    setShrinking(true);
+    setTimeout(() => { setShrinking(false); p.setBig(false); }, 220);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  shrinkRef.current = shrink;
+
   if (!current) return null;
   return (
-    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
+    <aside className={`music-player${open ? ' open' : ''}${p.docked ? ' docked' : ''}${p.big ? ' big' : ''}${p.closing ? ' closing' : ''}${shrinking ? ' shrinking' : ''}`} aria-label="Music player" aria-modal={p.big || undefined} role={p.big ? 'dialog' : undefined}>
       {p.docked && (
         <button type="button" className="player-resume" onClick={() => p.setDocked(false)}>
           <Vinyl cover={current.cover} size="sm" />
@@ -291,14 +329,14 @@ export function VinylPlayer() {
       )}
       {p.big && (
         <button type="button" className="deck-btn" onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'}>
-          <Turntable cover={current.cover} spinning={playing} progress={p.progress} />
+          <Turntable cover={current.cover} spinning={playing && !p.closing} progress={p.progress} parked={p.closing || shrinking} />
         </button>
       )}
       <div className="player-side">
       {p.big && <p className="np-label">Now playing{queue.length > 1 ? `, track ${index + 1} of ${queue.length}` : ''}</p>}
       <div className="player-top">
         <button type="button" className="vinyl-btn" onClick={p.toggle} aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing}>
-          <Vinyl cover={current.cover} spinning={playing} />
+          <Vinyl cover={current.cover} spinning={playing && !p.closing} arm={smallArm} />
           <span className="vinyl-state" aria-hidden="true">
             {playing
               ? <svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z" /></svg>
@@ -321,7 +359,7 @@ export function VinylPlayer() {
               <svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm15-5v8l5-4z" /></svg>
             </button>
           )}
-          <button type="button" onClick={() => p.setBig(!p.big)} aria-label={p.big ? 'Back to the small player' : 'Open the turntable'}>
+          <button type="button" onClick={() => (p.big ? shrink() : p.setBig(true))} aria-label={p.big ? 'Back to the small player' : 'Open the turntable'}>
             {p.big
               ? <svg viewBox="0 0 24 24"><path d="M9 4h2v7H4V9h3.6L3 4.4 4.4 3 9 7.6zm6 16h-2v-7h7v2h-3.6l4.6 4.6-1.4 1.4-4.6-4.6z" /></svg>
               : <svg viewBox="0 0 24 24"><path d="M4 4h7v2H7.4l4.6 4.6-1.4 1.4L6 7.4V11H4zm16 16h-7v-2h3.6L12 13.4l1.4-1.4 4.6 4.6V13h2z" /></svg>}
