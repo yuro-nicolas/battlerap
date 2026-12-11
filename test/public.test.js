@@ -68,6 +68,12 @@ test('battle list filters by league, year and name, and hides hidden battles', {
   assert.equal((await get('/api/public/battles')).body.total, 4);
   assert.equal((await get('/api/public/battles?league=motus')).body.total, 2);
   assert.equal((await get('/api/public/battles?year=2024')).body.total, 1);
+  // Several leagues and years at once.
+  assert.equal((await get('/api/public/battles?league=fliptop,motus')).body.total, 4);
+  assert.equal((await get('/api/public/battles?league=fliptop&league=motus')).body.total, 4);
+  assert.equal((await get('/api/public/battles?year=2024,2026')).body.total, 3);
+  assert.equal((await get('/api/public/battles?league=fliptop&year=2025,2026')).body.total, 1);
+  assert.equal((await get('/api/public/battles?year=2024,nope')).body.total, 1, 'ignores junk years');
   assert.equal((await get('/api/public/battles?q=empithri')).body.total, 0); // hidden
   assert.equal((await get('/api/public/battles?q=lhipkram')).body.total, 3);
 });

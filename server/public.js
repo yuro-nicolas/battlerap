@@ -142,13 +142,17 @@ export function publicRouter() {
     const page = pageOf(req.query);
     const params = [];
     const where = [`b.status = 'published'`];
-    if (req.query.league) {
-      params.push(String(req.query.league));
-      where.push(`l.slug = $${params.length}`);
+    // Several leagues or years can be picked at once: ?league=fliptop,sunugan&year=2023,2024
+    const many = (v) => [...new Set([v].flat().join(',').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 50);
+    const leagues = many(req.query.league ?? '');
+    if (leagues.length) {
+      params.push(leagues);
+      where.push(`l.slug = ANY($${params.length}::text[])`);
     }
-    if (req.query.year && /^\d{4}$/.test(req.query.year)) {
-      params.push(Number(req.query.year));
-      where.push(`extract(year FROM b.battle_date) = $${params.length}`);
+    const yrs = many(req.query.year ?? '').filter((y) => /^\d{4}$/.test(y)).map(Number);
+    if (yrs.length) {
+      params.push(yrs);
+      where.push(`extract(year FROM b.battle_date)::int = ANY($${params.length}::int[])`);
     }
     if (req.query.q) {
       params.push(`%${String(req.query.q).trim()}%`);

@@ -183,14 +183,60 @@ export function Pager({ page, total, pageSize, onPage }) {
   );
 }
 
-export function Chips({ value, options, onChange, label }) {
+/**
+ * A row of chips. With `multiple`, `value` is an array and several chips can be on at once;
+ * the chip whose value is '' ("All …") clears the choice.
+ */
+export function Chips({ value, options, onChange, label, multiple = false }) {
+  const isOn = (v) => (multiple ? (v === '' ? value.length === 0 : value.includes(v)) : value === v);
+  const press = (v) => {
+    if (!multiple) return onChange(v);
+    if (v === '') return onChange([]);
+    onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  };
   return (
     <div className="chips" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" className={value === o.value ? 'chip on' : 'chip'} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" className={isOn(o.value) ? 'chip on' : 'chip'} aria-pressed={isOn(o.value)} onClick={() => press(o.value)}>
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** A dropdown of checkboxes: pick any number of options. `value` is an array. */
+export function MultiSelect({ value, options, onChange, label, none }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const picked = options.filter((o) => value.includes(o.value));
+  const summary = picked.length === 0 ? none : picked.length <= 3 ? picked.map((o) => o.label).join(', ') : `${picked.length} ${label.toLowerCase()}s`;
+  const toggle = (v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  return (
+    <div className="multi" ref={box}>
+      <button type="button" className={picked.length ? 'multi-btn on' : 'multi-btn'} aria-expanded={open} aria-label={`${label}: ${summary}`} onClick={() => setOpen((o) => !o)}>
+        {summary}
+        <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+      </button>
+      {open && (
+        <div className="multi-menu" role="group" aria-label={label}>
+          {options.map((o) => (
+            <label key={o.value}>
+              <input type="checkbox" checked={value.includes(o.value)} onChange={() => toggle(o.value)} />
+              {o.label}
+            </label>
+          ))}
+          {picked.length > 0 && <button type="button" className="clear" onClick={() => onChange([])}>Clear</button>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,12 +1,17 @@
+import { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BattleCard, Chips, Pager, Status, n, useApi, useTitle } from './shared.jsx';
+import { BattleCard, Chips, MultiSelect, Pager, Status, n, useApi, useTitle } from './shared.jsx';
 
 export default function Battles() {
   useTitle('Battles');
   const [params, setParams] = useSearchParams();
   const page = Number(params.get('page')) || 1;
+  // Several leagues and years can be picked: ?league=fliptop,sunugan&year=2023,2024
+  const list = (key) => (params.get(key) || '').split(',').filter(Boolean);
   const league = params.get('league') || '';
   const yr = params.get('year') || '';
+  const leaguesOn = list('league');
+  const yearsOn = list('year');
   const q = params.get('q') || '';
   const sort = params.get('sort') === 'views' ? 'views' : '';
   const qs = new URLSearchParams({ page, ...(league && { league }), ...(yr && { year: yr }), ...(q && { q }), ...(sort && { sort }) });
@@ -20,6 +25,9 @@ export default function Battles() {
     setParams(next);
   };
   const d = state.data;
+  // Keep the year list while results reload, so the picker doesn't empty under your finger.
+  const years = useRef([]);
+  if (d?.years?.length) years.current = d.years;
 
   return (
     <div className="stack narrow-top">
@@ -31,8 +39,9 @@ export default function Battles() {
       <div className="filterbar">
         <Chips
           label="League"
-          value={league}
-          onChange={(v) => set('league', v)}
+          multiple
+          value={leaguesOn}
+          onChange={(v) => set('league', v.join(','))}
           options={[{ value: '', label: 'All leagues' }, ...(leagues.data || []).map((l) => ({ value: l.slug, label: l.name }))]}
         />
         <div className="filter-row">
@@ -40,10 +49,9 @@ export default function Battles() {
             <option value="">Newest first</option>
             <option value="views">Most viewed</option>
           </select>
-          <select value={yr} onChange={(e) => set('year', e.target.value)} aria-label="Year">
-            <option value="">Any year</option>
-            {(d?.years || []).map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
+          <MultiSelect label="Year" none="Any year" value={yearsOn}
+            onChange={(v) => set('year', [...v].sort((a, b) => b - a).join(','))}
+            options={years.current.map((y) => ({ value: String(y), label: String(y) }))} />
           <form className="inline-search" onSubmit={(e) => { e.preventDefault(); set('q', new FormData(e.currentTarget).get('q').trim()); }}>
             <input name="q" type="search" defaultValue={q} key={q} placeholder="Filter by emcee" aria-label="Filter by emcee or title" />
           </form>
