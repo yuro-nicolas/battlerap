@@ -83,6 +83,8 @@ export async function getVideos(ids) {
         viewCount: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : null,
         durationSeconds: parseDuration(v.contentDetails?.duration),
         channelId: v.snippet.channelId,
+        // 'upcoming' = a premiere or stream that hasn't aired yet; 'live' = airing now; 'none' = a normal video.
+        live: v.snippet.liveBroadcastContent || 'none',
       });
     }
   }

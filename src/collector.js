@@ -134,7 +134,8 @@ export async function collectVideos(source, youtubeIds) {
   if (!ids.length) return { newVideos: 0, approved: 0, retitled: 0 };
   const { rows: existing } = await query('SELECT id, youtube_video_id, title, parse_status FROM videos WHERE youtube_video_id = ANY($1)', [ids]);
   const byId = new Map(existing.map((v) => [v.youtube_video_id, v]));
-  const details = await getVideos(ids);
+  // Premieres and streams that haven't finished go on the site once they're watchable (the next check).
+  const details = (await getVideos(ids)).filter((v) => v.live === 'none');
   const fresh = details.filter((v) => !byId.has(v.youtubeVideoId));
   const retitle = details.filter((v) => {
     const old = byId.get(v.youtubeVideoId);

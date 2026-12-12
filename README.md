@@ -205,6 +205,8 @@ New battles reach the site within a minute or two of being uploaded. Each league
 - It needs the site's public address: Render provides it automatically (`RENDER_EXTERNAL_URL`); elsewhere set `PUBLIC_URL`. The GitHub job uses the repository variable `PUBLIC_URL` if set, else `https://battlerap.onrender.com`. On your own computer live updates stay off; channels are still checked hourly or with Collect now.
 - The hourly check stays on as a backup for any message that's missed (for example while the free Render plan is waking up).
 
+**Feed checks (the safety net).** YouTube's live updates often stay silent for the big leagues' uploads (premieres in particular), and GitHub sometimes skips hours of its timer. So whenever someone uses the site, it checks every active channel's public upload feed (`youtube.com/feeds/videos.xml`, the latest 15 videos) in the background, at most once every 10 minutes (`FEED_CHECK_MINUTES`). Feeds cost no API quota; only a new video costs 1 unit to fetch. Premieres and streams go on the site once they've aired. Run one by hand with `npm run check:feeds`; turn it off with `FEED_CHECKS=off`.
+
 ## Music
 
 **/music** lists crews, groups and labels and their releases. Crew pages show the members (battle emcees link to their profiles and show their battle count), the crew's releases and releases from its members. Release pages show the cover with the record sliding out of its sleeve, the credits and the tracklist. Emcee profiles get a Music section: crews they're in, their releases, and tracks they're featured on.

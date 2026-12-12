@@ -1,3 +1,4 @@
+import { checkFeedsSoon } from '../src/feeds.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -31,6 +32,8 @@ export function createApp() {
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  // Someone is using the site: check the channels' upload feeds in the background (every 10 minutes at most).
+  app.use((req, res, next) => { if (req.method === 'GET' || req.path.startsWith('/api/youtube')) checkFeedsSoon(); next(); });
   app.use('/api/public', publicRouter());
   app.use('/api/auth', authRouter());
   app.use('/api/admin', requireAdmin, adminRouter());

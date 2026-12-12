@@ -22,7 +22,8 @@
     "web": "npm --prefix web run dev",
     "set-admin-password": "node scripts/set-admin-password.js",
     "push:renew": "node scripts/push-renew.js",
-    "match:youtube": "node scripts/match-youtube.js"
+    "match:youtube": "node scripts/match-youtube.js",
+    "check:feeds": "node scripts/check-feeds.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
