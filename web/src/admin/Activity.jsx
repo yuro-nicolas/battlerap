@@ -19,6 +19,7 @@ function describe(a) {
     case 'merge': return `Merged ${before.merged?.display_name} into ${after.kept} (${after.battles_moved} battles)`;
     case 'hide_transcript': return 'Hid a transcript';
     case 'show_transcript': return 'Published a transcript';
+    case 'delete_release': return `Removed the release ${after.title ?? ''}${after.reason ? ` by ${after.artist} (${after.reason})` : ''}`;
     default: return a.action;
   }
 }

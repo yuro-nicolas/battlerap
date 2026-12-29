@@ -406,3 +406,5 @@ CREATE TABLE IF NOT EXISTS apple_artists (
   listed_at   TIMESTAMPTZ,
   PRIMARY KEY (artist_id, owner_kind, owner_id)
 );
+-- When an automatically added release was checked to really be by this artist.
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS screened_at TIMESTAMPTZ;

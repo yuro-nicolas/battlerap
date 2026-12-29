@@ -1,7 +1,7 @@
 // Builds discographies and picks up new music. Usage: npm run music
 import 'dotenv/config';
 import { pool } from '../src/db.js';
-import { findArtists, newReleases } from '../src/applemusic.js';
+import { findArtists, newReleases, screenReleases } from '../src/applemusic.js';
 import { fromMusicBrainz, fromYouTube, newMusic } from '../src/discography.js';
 
 process.env.MUSICBRAINZ_RETRIES ??= '8';
@@ -17,6 +17,7 @@ const step = async (name, fn) => {
 // New releases by artists already known, then more artists, then their catalogs.
 await step('New releases', () => newReleases({ until, log }));
 if (process.env.GEMINI_API_KEY) {
+  await step('Checking releases', () => screenReleases({ log }));
   await step('Finding artists', () => findArtists({ until: Math.min(until, Date.now() + 12 * 60_000), log }));
   await step('Their releases', () => newReleases({ until, log }));
 }
@@ -26,4 +27,5 @@ if (process.env.YOUTUBE_API_KEY) {
   await step('New music', () => newMusic({ log }));
   if (process.env.GEMINI_API_KEY) await step('YouTube discographies', () => fromYouTube({ until, log }));
 }
+if (process.env.GEMINI_API_KEY) await step('Checking releases', () => screenReleases({ log }));
 await pool.end();

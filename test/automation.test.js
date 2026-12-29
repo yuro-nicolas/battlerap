@@ -40,6 +40,7 @@ function gemini(prompt, hasVideo) {
   if (prompt.startsWith('These are lines')) return { real: [...prompt.matchAll(/^(\d+)\. .*\/ "[^"]*(?:sabi ni Batas|Uprising|Kalaliman)[^"]*"$/gm)].map((m) => Number(m[1])) };
   if (prompt.startsWith('Each item is a rap battle video')) return { items: [...prompt.matchAll(/^#(\d+)/gm)].map((m) => ({ n: Number(m[1]), event: 'Ahon 15', date: '2024-12-14', venue: 'Invented Hall', city: 'San Juan' })) };
   if (prompt.startsWith('Each item is a rapper')) return { items: [...prompt.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), answer: /Bagyo/.test(m[2]) ? 'YES' : 'NO' })) };
+  if (prompt.startsWith('These releases were filed')) return { foreign: [...prompt.matchAll(/^(\d+)\. .*QUEBRADA/gm)].map((m) => Number(m[1])) };
   if (prompt.includes('with the same name')) return { answer: prompt.includes('Night Drive') ? 'NO' : 'YES' };
   throw new Error(`Unexpected prompt: ${prompt.slice(0, 60)}`);
 }
@@ -186,6 +187,14 @@ test('Apple catalog: right artist, exact dates, YouTube tracklists completed, ne
   await db.query(`UPDATE apple_artists SET listed_at = now() - interval '1 day'`);
   assert.equal((await appleMusic.newReleases()).added, 1);
   assert.equal((await get('/api/public/music')).releases[0].title, 'Pinakabago');
+  // Another artist's record on the same Apple page is removed, and stays away.
+  apple = [album(10, 'QUEBRADA - Single', '2026-12-27'), ...apple];
+  await db.query(`UPDATE apple_artists SET listed_at = now() - interval '1 day'`);
+  assert.equal((await appleMusic.newReleases()).added, 1);
+  assert.equal((await appleMusic.screenReleases()).removed, 1);
+  await db.query(`UPDATE apple_artists SET listed_at = now() - interval '1 day'`);
+  assert.equal((await appleMusic.newReleases()).added, 0);
+  assert.deepEqual(await appleMusic.screenReleases(), { checked: 0, removed: 0 });
 });
 
 test('new music from a crew’s linked channel', { skip }, async () => {
