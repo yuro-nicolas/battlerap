@@ -22,11 +22,11 @@ const SAFETY = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CON
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-/** Asks about seconds [start, end) of a YouTube video and returns the parsed JSON answer. */
+/** Asks about seconds [start, end) of a YouTube video, or only about the prompt's text, and returns the parsed JSON answer. */
 export async function askVideo({ videoId, start, end, prompt, schema }) {
   const body = JSON.stringify({
     contents: [{ role: 'user', parts: [
-      { fileData: { fileUri: `https://www.youtube.com/watch?v=${videoId}` }, videoMetadata: { startOffset: `${start}s`, endOffset: `${end}s` } },
+      ...(videoId ? [{ fileData: { fileUri: `https://www.youtube.com/watch?v=${videoId}` }, videoMetadata: { startOffset: `${start}s`, endOffset: `${end}s` } }] : []),
       { text: prompt },
     ] }],
     safetySettings: SAFETY,

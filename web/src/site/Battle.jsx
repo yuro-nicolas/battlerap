@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getYouTube, usePlayer } from './player.jsx';
 import { BattleCard, BigMatchup, Rail, SideNames, Status, fmtDate, matchupText, useApi, useTitle } from './shared.jsx';
 
-import { FullTranscript, LiveLines, Timeline, ViewPicker, useCurrentLine, useTranscriptView, useTurns } from './Transcript.jsx';
+import { FullTranscript, HighlightLines, PopupLine, RoundBar, TranscriptOptions, useCurrentLine, useTranscriptOptions, useTurns } from './Transcript.jsx';
 
 const NONE = [];
 const FORMAT = { '2v2': '2 on 2', '3v3': '3 on 3', multi: 'Multi-way battle', other: 'Uneven teams' };
@@ -20,7 +20,9 @@ export default function Battle() {
   startAt.current = Math.max(0, Number(params.get('t')) || 0); // links from line search
   const lines = useApi(`/battles/${id}/transcript`).data?.lines ?? NONE;
   const turns = useTurns(lines);
-  const [view, setView] = useTranscriptView();
+  const [options, setOptions] = useTranscriptOptions();
+  const has = lines.length > 0;
+  const live = has && options.view === 'live' ? options.live : null;
   const index = useCurrentLine(lines, player);
   const names = useMemo(() => Object.fromEntries((b?.sides ?? []).map((s) => [s.side, s.members.map((m) => m.name).join(' & ')])), [b]);
   const seek = (at) => {
@@ -52,7 +54,7 @@ export default function Battle() {
   return (
     <article className="stack narrow-top">
       {b.youtube_video_id && (
-        <div className={`theater${lines.length && view === 'live' ? ' with-live' : ''}`}>
+        <div className={`theater${live === 'highlight' ? ' with-side' : live === 'popup' ? ' with-popup' : ''}`}>
           <div className="player">
             <iframe
               key={b.youtube_video_id}
@@ -64,13 +66,14 @@ export default function Battle() {
               allowFullScreen
             />
           </div>
-          {lines.length > 0 && view === 'live' && <LiveLines lines={lines} index={index} names={names} onSeek={seek} />}
+          {live === 'highlight' && <HighlightLines lines={lines} turns={turns} index={index} names={names} rounds={options.rounds} onSeek={seek} />}
+          {live === 'popup' && <PopupLine lines={lines} index={index} names={names} rounds={options.rounds} />}
         </div>
       )}
-      {b.youtube_video_id && lines.length > 0 && (
+      {b.youtube_video_id && has && (
         <div className="tr-tools">
-          <ViewPicker view={view} onChange={setView} />
-          {view !== 'off' && <Timeline lines={lines} turns={turns} index={index} names={names} onSeek={seek} />}
+          <TranscriptOptions options={options} set={setOptions} />
+          {options.rounds && options.view !== 'off' && <RoundBar lines={lines} index={index} onSeek={seek} />}
         </div>
       )}
 
@@ -103,7 +106,7 @@ export default function Battle() {
         </div>
       </header>
 
-      {lines.length > 0 && view === 'full' && <FullTranscript lines={lines} turns={turns} index={index} names={names} onSeek={seek} />}
+      {has && options.view === 'full' && <FullTranscript lines={lines} turns={turns} index={index} names={names} rounds={options.rounds} onSeek={seek} />}
 
       {b.rematches.length > 0 && (
         <Rail title="Other battles between them">

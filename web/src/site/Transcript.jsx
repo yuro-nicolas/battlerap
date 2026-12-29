@@ -1,19 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-const VIEWS = [['live', 'Live'], ['full', 'Full transcript'], ['off', 'Off']];
 const clock = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}` : `${Math.floor(s / 60)}`) + `:${String(s % 60).padStart(2, '0')}`;
-const sideClass = (side) => (side === 1 ? 'a' : side === 2 ? 'b' : side ? 'x' : 'host');
 
-/** The viewer's choice of transcript view, remembered in this browser. */
-export function useTranscriptView() {
-  const [view, setView] = useState(() => {
-    try { const v = localStorage.getItem('transcript-view'); return VIEWS.some(([k]) => k === v) ? v : 'live'; } catch { return 'live'; }
+// Parts that aren't a round: before the first one, and after the last one.
+const PARTS = { 0: 'Intro', 98: 'Outro', 99: 'Judging' };
+export const roundName = (round) => PARTS[round] ?? `Round ${round}`;
+
+const DEFAULTS = { view: 'live', live: 'popup', rounds: false };
+const CHOICES = {
+  view: [['live', 'Live'], ['full', 'Full transcript'], ['off', 'Off']],
+  live: [['popup', 'Pop up'], ['highlight', 'Highlight']],
+};
+
+/** The viewer's transcript settings, remembered in this browser. */
+export function useTranscriptOptions() {
+  const [options, setOptions] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('transcript')) ?? {};
+      const ok = (k) => (CHOICES[k].some(([v]) => v === saved[k]) ? saved[k] : DEFAULTS[k]);
+      return { view: ok('view'), live: ok('live'), rounds: saved.rounds === true };
+    } catch { return DEFAULTS; }
   });
-  const choose = (v) => {
-    setView(v);
-    try { localStorage.setItem('transcript-view', v); } catch { /* private window */ }
+  const set = (change) => {
+    const next = { ...options, ...change };
+    setOptions(next);
+    try { localStorage.setItem('transcript', JSON.stringify(next)); } catch { /* private window */ }
   };
-  return [view, choose];
+  return [options, set];
 }
 
 /** Index of the line being said now, read from the YouTube player. -1 before the first line. */
@@ -34,64 +47,102 @@ export function useCurrentLine(lines, player) {
   return index;
 }
 
-/** Runs of lines by the same side in the same round: the blocks of the timeline and the full view. */
+/** Splits lines wherever the speaker changes. The intro and judging are one block each. */
 export function useTurns(lines) {
   return useMemo(() => {
     const turns = [];
     lines.forEach((l, i) => {
       const last = turns.at(-1);
+      const part = l.round in PARTS;
       // A short host interruption doesn't split an emcee's turn.
-      if (last && (l.side === null || (l.side === last.side && l.round === last.round))) { last.count += 1; return; }
-      turns.push({ side: l.side, round: l.round, start: i, count: 1 });
+      if (last && l.round === last.round && (part || l.side === null || l.side === last.side)) { last.count += 1; return; }
+      turns.push({ side: part ? null : l.side, round: l.round, part, start: i, count: 1 });
     });
     return turns;
   }, [lines]);
 }
 
-export function ViewPicker({ view, onChange }) {
+function Choice({ label, name, options, set }) {
   return (
-    <div className="tr-views" role="group" aria-label="Transcript">
-      {VIEWS.map(([key, label]) => <button key={key} type="button" className={`pill${view === key ? ' on' : ''}`} aria-pressed={view === key} onClick={() => onChange(key)}>{label}</button>)}
+    <div className="tr-choice" role="group" aria-label={label}>
+      {CHOICES[name].map(([key, text]) => (
+        <button key={key} type="button" aria-pressed={options[name] === key} onClick={() => set({ [name]: key })}>{text}</button>
+      ))}
     </div>
   );
 }
 
-/** Who is rapping when. Click a block to jump there. */
-export function Timeline({ lines, turns, index, names, onSeek }) {
+export function TranscriptOptions({ options, set }) {
   return (
-    <div className="tr-timeline">
-      {turns.filter((t) => t.side).map((t) => {
-        const on = index >= t.start && index < t.start + t.count;
-        const label = `${names[t.side] ?? 'Emcee'}, round ${t.round}`;
-        return (
-          <button key={t.start} type="button" title={label} aria-label={`Jump to ${label}`} aria-current={on || undefined}
-            className={`${sideClass(t.side)}${on ? ' on' : ''}`} style={{ flexGrow: t.count }} onClick={() => onSeek(lines[t.start].at)}>
-            <span>R{t.round}</span>
-          </button>
-        );
-      })}
+    <div className="tr-options">
+      <Choice label="Transcript" name="view" options={options} set={set} />
+      {options.view === 'live' && <Choice label="Live lines" name="live" options={options} set={set} />}
+      {options.view !== 'off' && (
+        <label><input type="checkbox" checked={options.rounds} onChange={(e) => set({ rounds: e.target.checked })} /> Show rounds</label>
+      )}
     </div>
   );
 }
 
-/** The bars around the current moment, each on its emcee's side. Sits beside the video, never on it. */
-export function LiveLines({ lines, index, names, onSeek }) {
-  const now = Math.max(0, index);
-  const cur = lines[now];
+/** Jump to a round, the intro or the judging. */
+export function RoundBar({ lines, index, onSeek }) {
+  const parts = useMemo(() => lines.reduce((all, l, i) => {
+    if (all.at(-1)?.round !== l.round) all.push({ round: l.round, start: i, at: l.at });
+    return all;
+  }, []), [lines]);
+  const now = lines[index]?.round;
   return (
-    <aside className="tr-live" aria-label="Live transcript">
-      <p className="tr-now">
-        <span className={sideClass(cur.side)}>{cur.side ? names[cur.side] : 'Host'}</span>
-        {cur.round > 0 && <span>Round {cur.round}</span>}
-      </p>
-      <div className="tr-stage">
-        {lines.slice(Math.max(0, now - 2), now + 4).map((l) => (
-          <button key={l.id} type="button" className={`tr-bar ${sideClass(l.side)}${index >= 0 && l === cur ? ' on' : ''}${[-2, 3].includes(lines.indexOf(l) - now) ? ' far' : ''}`} onClick={() => onSeek(l.at)}>{l.text}</button>
-        ))}
-      </div>
-      <p className="tr-note">AI draft. It can mishear.</p>
+    <div className="tr-rounds">
+      {parts.map((p) => <button key={p.start} type="button" aria-current={p.round === now || undefined} onClick={() => onSeek(p.at)}>{roundName(p.round)}</button>)}
+    </div>
+  );
+}
+
+const whoSaid = (line, names) => (line.side ? names[line.side] : line.round in PARTS ? PARTS[line.round] : 'Host');
+
+/** One line at a time under the video, like a subtitle. Never on top of the player. */
+export function PopupLine({ lines, index, names, rounds }) {
+  const line = lines[index];
+  return (
+    <div className="tr-popup">
+      {line && (
+        <p key={line.id}>
+          <span>{whoSaid(line, names)}{rounds && line.side && `, ${roundName(line.round)}`}</span>
+          {line.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The text beside the video, with the current line highlighted and kept in view. */
+export function HighlightLines({ lines, turns, index, names, rounds, onSeek }) {
+  const box = useRef(null);
+  const touched = useRef(0);
+  useEffect(() => {
+    const el = box.current?.querySelector('.on');
+    // Leave the scrolling alone for a few seconds after the reader moves it.
+    if (!el || Date.now() - touched.current < 5000) return;
+    box.current.scrollTop = el.offsetTop - box.current.clientHeight / 2 + el.offsetHeight / 2;
+  }, [index]);
+  const touch = () => { touched.current = Date.now(); };
+  return (
+    <aside className="tr-side" ref={box} onWheel={touch} onTouchMove={touch} aria-label="Live transcript">
+      {turns.map((t) => (
+        <div key={t.start}>
+          <TurnTitle turn={t} names={names} rounds={rounds} />
+          {lines.slice(t.start, t.start + t.count).map((l, i) => (
+            <button key={l.id} type="button" className={t.start + i === index ? 'on' : undefined} onClick={() => { touched.current = 0; onSeek(l.at); }}>{l.text}</button>
+          ))}
+        </div>
+      ))}
     </aside>
   );
+}
+
+function TurnTitle({ turn, names, rounds }) {
+  if (turn.part) return <h3>{roundName(turn.round)}</h3>;
+  return <h3>{turn.side ? names[turn.side] : 'Host'}{rounds && `, ${roundName(turn.round)}`}</h3>;
 }
 
 function FixForm({ line, onClose }) {
@@ -121,37 +172,35 @@ function FixForm({ line, onClose }) {
   );
 }
 
-export function FullTranscript({ lines, turns, index, names, onSeek }) {
+export function FullTranscript({ lines, turns, index, names, rounds, onSeek }) {
   const [q, setQ] = useState('');
   const [fixing, setFixing] = useState(null);
   const needle = q.trim().toLowerCase();
-  const hits = needle ? lines.filter((l) => l.text.toLowerCase().includes(needle)).length : 0;
-  const top = useRef(null);
+  const matches = (l) => !needle || l.text.toLowerCase().includes(needle);
+  const hits = needle ? lines.filter(matches).length : 0;
   return (
-    <section className="tr-full" ref={top}>
-      <div className="tr-full-head">
-        <h2 className="section-title">Transcript</h2>
+    <section className="tr-full">
+      <h2 className="section-title">Transcript</h2>
+      <p className="tr-note">Written by AI, so expect mistakes. Click a line to hear it.</p>
+      <p>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a line" aria-label="Find a line in this battle" />
-        {needle && <span className="tr-hits" role="status">{hits === 1 ? '1 line' : `${hits} lines`}</span>}
-      </div>
-      <p className="tr-note">Written by AI, so expect mistakes. Click a line to hear it, or fix it if it’s wrong.</p>
+        {needle && <span className="tr-note" role="status"> {hits === 1 ? '1 line' : `${hits} lines`}</span>}
+      </p>
       {turns.map((t) => {
-        const shown = lines.slice(t.start, t.start + t.count).map((l, i) => ({ l, i: t.start + i })).filter(({ l }) => !needle || l.text.toLowerCase().includes(needle));
+        const shown = lines.slice(t.start, t.start + t.count).map((l, i) => ({ l, i: t.start + i })).filter(({ l }) => matches(l));
         if (!shown.length) return null;
         return (
-          <div key={t.start} className={`tr-turn ${sideClass(t.side)}`}>
-            <h3>{t.side ? names[t.side] : 'Host'}{t.round > 0 && <span>Round {t.round}</span>}</h3>
-            <ol>
-              {shown.map(({ l, i }) => (
-                <li key={l.id} className={l.side === null ? 'host' : undefined}>
-                  <div className="tr-row">
-                    <button type="button" className={`tr-line${i === index ? ' on' : ''}`} onClick={() => onSeek(l.at)}><time>{clock(l.at)}</time><span>{l.text}</span></button>
-                    <button type="button" className="tr-edit" aria-label={`Fix this line: ${l.text}`} onClick={() => setFixing(fixing === l.id ? null : l.id)}>Fix</button>
-                  </div>
-                  {fixing === l.id && <FixForm line={l} onClose={() => setFixing(null)} />}
-                </li>
-              ))}
-            </ol>
+          <div key={t.start}>
+            <TurnTitle turn={t} names={names} rounds={rounds} />
+            {shown.map(({ l, i }) => (
+              <div key={l.id}>
+                <div className="tr-row">
+                  <button type="button" className={`tr-line${i === index ? ' on' : ''}`} onClick={() => onSeek(l.at)}><time>{clock(l.at)}</time><span>{l.text}</span></button>
+                  <button type="button" className="tr-edit" aria-label={`Fix this line: ${l.text}`} onClick={() => setFixing(fixing === l.id ? null : l.id)}>Fix</button>
+                </div>
+                {fixing === l.id && <FixForm line={l} onClose={() => setFixing(null)} />}
+              </div>
+            ))}
           </div>
         );
       })}

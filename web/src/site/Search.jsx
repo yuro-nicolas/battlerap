@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { BattleCard, Chips, EmceeCard, Status, useApi, useFilters, useTitle } from './shared.jsx';
+import { roundName } from './Transcript.jsx';
 import { SearchBox } from './Layout.jsx';
 
 export default function Search() {
@@ -44,7 +45,7 @@ export default function Search() {
         <section>
           <h2 className="section-title">Said in a battle</h2>
           <ul className="line-hits">
-            {said.map((l) => <li key={l.id}><Link to={`/battles/${l.battle_id}?t=${l.at}`}><strong>{l.text}</strong><span>{l.speaker}, round {l.round}, {l.title}</span></Link></li>)}
+            {said.map((l) => <li key={l.id}><Link to={`/battles/${l.battle_id}?t=${l.at}`}><strong>{l.text}</strong><span>{l.speaker}, {roundName(l.round)}, {l.title}</span></Link></li>)}
           </ul>
         </section>
       )}

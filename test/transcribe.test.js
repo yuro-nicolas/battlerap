@@ -28,6 +28,10 @@ before(async () => {
     let raw = '';
     for await (const c of rq) raw += c;
     const { contents: [{ parts }] } = JSON.parse(raw);
+    if (!parts[0].fileData) { // finding where the last round ends
+      const first = parts[0].text.match(/^(\d+) \[round .*linya numero 1100 /m);
+      return rs.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ line: first ? Number(first[1]) : -1, kind: 'JUDGING' }) }] } }] }));
+    }
     const id = parts[0].fileData.fileUri.split('v=')[1];
     const start = secs(parts[0].videoMetadata.startOffset);
     const end = secs(parts[0].videoMetadata.endOffset);
@@ -98,6 +102,8 @@ test('publishes good drafts, holds back bad ones, most viewed first', { skip }, 
   for (const id of [1, 2]) {
     const { body } = await req(`/api/public/battles/${id}/transcript`);
     assert.deepEqual(body.lines.map((l) => l.at), Array.from({ length: 246 }, (_, i) => i * 5));
+    // Judging is its own part, not the tail of the last round.
+    assert.deepEqual([body.lines.find((l) => l.at === 1095).round, body.lines.find((l) => l.at === 1100).round, body.lines.at(-1).round], [3, 99, 99]);
   }
   assert.deepEqual((await req('/api/public/battles/3/transcript')).body.lines, []);
   assert.equal((await t.transcribeBattles()).done, 0, 'nothing is done twice in a day');

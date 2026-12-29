@@ -351,3 +351,5 @@ CREATE TABLE IF NOT EXISTS transcript_lines (
   original_text  TEXT,       -- the AI's version, kept when a fix is applied
   UNIQUE (battle_id, position)
 );
+-- Whether the end of the last round has been looked for. Lines after it get round 99 (judging) or 98 (outro).
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS ending_checked BOOLEAN NOT NULL DEFAULT false;
