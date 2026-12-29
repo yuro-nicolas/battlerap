@@ -3,6 +3,9 @@ name: Update music
 on:
   schedule:
     - cron: '27 */3 * * *' # GitHub often delays these; a few runs a day are enough
+  workflow_run:
+    workflows: [Collect YouTube uploads]
+    types: [completed]
   workflow_dispatch: {}
 
 concurrency:

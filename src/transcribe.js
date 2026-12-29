@@ -234,7 +234,7 @@ async function save(battleId, { lines, agreement, problems: found }) {
 const TRENDING = 20;
 
 /** Next battle to do: trending ones first, then most viewed down to least viewed. Held ones get three tries, a day apart. */
-export async function nextBattle(maxSeconds) {
+export async function nextBattle(maxSeconds, only = null) {
   const { rows } = await query(
     `WITH win AS (
        SELECT video_id, (array_agg(view_count ORDER BY day DESC))[1] - (array_agg(view_count ORDER BY day))[1] AS gained,
@@ -258,21 +258,22 @@ export async function nextBattle(maxSeconds) {
      WHERE b.status = 'published' AND v.duration_seconds BETWEEN 181 AND 9000
        AND v.duration_seconds + ${SAMPLE + 60} <= $1
        AND (SELECT count(DISTINCT side) FROM battle_participants WHERE battle_id = b.id) >= 2
-       AND (t.battle_id IS NULL OR (t.status = 'held' AND t.attempts < 3 AND t.updated_at < now() - interval '1 day'))
+       AND ($2::int IS NULL OR b.id = $2)
+       AND (t.battle_id IS NULL OR (t.status = 'held' AND ($2::int IS NOT NULL OR (t.attempts < 3 AND t.updated_at < now() - interval '1 day'))))
      ORDER BY tr.per_day DESC NULLS LAST, v.view_count DESC NULLS LAST, b.id DESC
-     LIMIT 1`, [maxSeconds]);
+     LIMIT 1`, [maxSeconds, only]);
   return rows[0] ?? null;
 }
 
-/** Works through battles until the time, the daily budget or the list runs out. */
-export async function transcribeBattles({ until = Infinity, limit = 50, log = () => {}, after = async () => {} } = {}) {
+/** Works through battles until the time, the daily budget or the list runs out. `only` = just this battle id. */
+export async function transcribeBattles({ until = Infinity, limit = 50, only = null, log = () => {}, after = async () => {} } = {}) {
   const out = { done: 0, held: 0, stopped: null };
   const glossary = await learnedWords();
   let failuresInARow = 0;
-  while (out.done + out.held < limit) {
+  while (out.done + out.held < (only ? 1 : limit)) {
     if (Date.now() >= until) { out.stopped = 'time is up'; break; }
-    const battle = await nextBattle(await secondsLeft());
-    if (!battle) { out.stopped = 'nothing left to do within today’s budget'; break; }
+    const battle = await nextBattle(await secondsLeft(), only);
+    if (!battle) { out.stopped = only ? 'that battle already has a transcript, can’t be transcribed, or doesn’t fit in today’s budget' : 'nothing left to do within today’s budget'; break; }
     let result;
     try {
       result = await transcribe(battle, glossary);

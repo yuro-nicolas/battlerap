@@ -5,7 +5,16 @@ on:
     # Hourly, but GitHub often skips or delays these. So one run works for up to four hours,
     # which is enough for a day's worth; a run with nothing left to do ends in seconds.
     - cron: '47 * * * *'
-  workflow_dispatch: {} # lets you run it by hand from the Actions tab
+  # The collector's timer is the one GitHub honors most, so follow it too.
+  workflow_run:
+    workflows: [Collect YouTube uploads]
+    types: [completed]
+  # Run it by hand from the Actions tab, for one battle if you like.
+  workflow_dispatch:
+    inputs:
+      battle:
+        description: Battle id or page address (leave empty to continue the list)
+        required: false
 
 concurrency:
   group: transcribe
@@ -19,6 +28,7 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       TRANSCRIBE_RUN_MINUTES: 240
+      BATTLE_ID: ${{ inputs.battle }}
     steps:
       - name: Check secrets
         id: secrets

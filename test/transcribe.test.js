@@ -164,3 +164,12 @@ test('order: trending first, then most viewed, least viewed last', { skip }, asy
   }
   assert.deepEqual(order, ['newhit', 'rising', 'classic', 'older', 'quietnew', 'unknown']);
 });
+
+test('one requested battle, even ahead of the queue or after being held today', { skip }, async () => {
+  const { rows } = await db.query('SELECT id, title FROM battles ORDER BY id');
+  const older = rows.find((r) => r.title === 'older').id;
+  assert.equal(await t.nextBattle(1e6, older), null, 'already has one');
+  await db.query(`UPDATE transcripts SET status = 'held', updated_at = now(), attempts = 5 WHERE battle_id = $1`, [older]);
+  assert.equal((await t.nextBattle(1e6, older)).title, 'older');
+  assert.equal(await t.nextBattle(1e6), null);
+});
