@@ -18,10 +18,11 @@ async function secondsLeft() {
   return dailySeconds() - (rows[0]?.units ?? 0);
 }
 async function ask(req) {
+  const answer = await askVideo(req);
   await query(
     `INSERT INTO api_usage (day, kind, units) VALUES (${quotaDay}, $1, $2)
      ON CONFLICT (day, kind) DO UPDATE SET units = api_usage.units + EXCLUDED.units`, [KIND, Math.ceil(req.end - req.start)]);
-  return askVideo(req);
+  return answer;
 }
 
 export const wordsOf = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -221,7 +222,7 @@ export async function transcribeBattles({ until = Infinity, limit = 50, log = ()
       result = await transcribe(battle, glossary);
       failuresInARow = 0;
     } catch (err) {
-      if (err.quota) { out.stopped = 'Gemini’s limit is used up for now'; break; }
+      if (err.quota) { out.stopped = `Gemini is busy or its limit is used up; the next run continues. ${err.message}`; break; }
       if (!(err instanceof GeminiError) || err.stop) throw err;
       result = { lines: [], agreement: null, problems: [err.message.slice(0, 300)] };
       failuresInARow += 1;

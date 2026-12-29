@@ -8,6 +8,8 @@ const DB = process.env.TEST_DATABASE_URL;
 const skip = !DB && 'set TEST_DATABASE_URL to run';
 let server, base, db, t, ai, accept;
 const calls = [];
+const models = [];
+let busy = 1; // the first request finds the preferred model overloaded
 const secs = (s) => Number(s.replace('s', ''));
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 const TEXT = (s) => `linya numero ${s} galing sa puso ko ${s * 7} at isip`;
@@ -32,6 +34,8 @@ before(async () => {
     const prompt = parts[1].text;
     calls.push({ id, start, end, prompt });
     const reply = (o, reason = 'STOP') => rs.end(JSON.stringify({ candidates: [{ finishReason: reason, content: { parts: [{ text: JSON.stringify(o) }] } }] }));
+    if (busy > 0) { busy -= 1; rs.statusCode = 503; return rs.end('{"error":{"message":"high demand"}}'); }
+    models.push(rq.url.match(/models\/([^:]+)/)[1]);
     if (id === 'quota000001') { rs.statusCode = 429; return rs.end('{"error":{"message":"quota"}}'); }
     if (id === 'blocked0001') return reply({}, 'RECITATION');
     if (prompt.startsWith('Listen')) return reply({ answer: /ONE: .*pusong/.test(prompt) ? 'ONE' : /TWO: .*pusong/.test(prompt) ? 'TWO' : 'UNSURE' });
@@ -86,9 +90,10 @@ test('publishes good drafts, holds back bad ones, most viewed first', { skip }, 
   assert.deepEqual(rows.map((x) => x.status), ['draft', 'draft', 'held', 'held']);
   assert.match(rows[2].error, /two listens/);
   assert.match(rows[3].error, /RECITATION/);
+  assert.deepEqual(models.slice(0, 2), ['gemini-3.5-flash', 'gemini-3.8-flash'], 'the backup model steps in, then the preferred one is used again');
   assert.equal(calls[0].id, 'absolute001');
   assert.match(calls[0].prompt, /A = Alon \(also called Alon Bagsik\)/);
-  assert.match(calls[1].prompt, /previous part ended in round 2/);
+  assert.match(calls[2].prompt, /previous part ended in round 2/);
   // Both ways of counting time end up the same, with nothing repeated where clips overlap.
   for (const id of [1, 2]) {
     const { body } = await req(`/api/public/battles/${id}/transcript`);
