@@ -230,20 +230,36 @@ async function save(battleId, { lines, agreement, problems: found }) {
   }
 }
 
-/** Next battle to do: this week's uploads first, then the most viewed. Held ones get three tries, a day apart. */
-async function nextBattle(maxSeconds) {
+// How many of the battles gaining the most views a day (as on the home page) jump the line.
+const TRENDING = 20;
+
+/** Next battle to do: trending ones first, then most viewed down to least viewed. Held ones get three tries, a day apart. */
+export async function nextBattle(maxSeconds) {
   const { rows } = await query(
-    `SELECT b.id, b.title, v.youtube_video_id AS video, v.duration_seconds AS duration,
+    `WITH win AS (
+       SELECT video_id, (array_agg(view_count ORDER BY day DESC))[1] - (array_agg(view_count ORDER BY day))[1] AS gained,
+              max(day) - min(day) AS days
+       FROM video_view_history WHERE day >= current_date - 8 GROUP BY video_id
+     ), trending AS (
+       SELECT * FROM (
+         SELECT b.id, CASE WHEN w.days >= 1 THEN w.gained::numeric / w.days
+                           ELSE v.view_count / greatest(1, extract(epoch FROM now() - v.published_at) / 86400)::numeric END AS per_day
+         FROM battles b JOIN videos v ON v.id = b.video_id LEFT JOIN win w ON w.video_id = v.id
+         WHERE b.status = 'published' AND (w.days >= 1 OR (v.view_count IS NOT NULL AND v.published_at > now() - interval '60 days'))
+       ) x WHERE per_day >= 100 ORDER BY per_day DESC, id DESC LIMIT ${TRENDING}
+     )
+     SELECT b.id, b.title, v.youtube_video_id AS video, v.duration_seconds AS duration,
             (SELECT jsonb_agg(jsonb_build_object('side', s.side, 'names', s.names, 'aliases', s.aliases) ORDER BY s.side) FROM (
                SELECT bp.side, string_agg(e.display_name, ' & ' ORDER BY e.display_name) AS names,
                       string_agg((SELECT string_agg(a.alias, ', ') FROM emcee_aliases a WHERE a.emcee_id = e.id AND a.alias <> e.display_name), ', ') AS aliases
                FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id WHERE bp.battle_id = b.id GROUP BY bp.side) s) AS sides
      FROM battles b JOIN videos v ON v.id = b.video_id LEFT JOIN transcripts t ON t.battle_id = b.id
+          LEFT JOIN trending tr ON tr.id = b.id
      WHERE b.status = 'published' AND v.duration_seconds BETWEEN 180 AND 9000
        AND v.duration_seconds + ${SAMPLE + 60} <= $1
        AND (SELECT count(DISTINCT side) FROM battle_participants WHERE battle_id = b.id) >= 2
        AND (t.battle_id IS NULL OR (t.status = 'held' AND t.attempts < 3 AND t.updated_at < now() - interval '1 day'))
-     ORDER BY t.battle_id IS NOT NULL, coalesce(v.published_at > now() - interval '7 days', false) DESC, v.view_count DESC NULLS LAST, b.id DESC
+     ORDER BY tr.per_day DESC NULLS LAST, v.view_count DESC NULLS LAST, b.id DESC
      LIMIT 1`, [maxSeconds]);
   return rows[0] ?? null;
 }

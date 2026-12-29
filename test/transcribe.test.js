@@ -144,3 +144,22 @@ test('stops politely when Gemini’s free limit is used up', { skip }, async () 
   assert.match(r.stopped, /limit/);
   assert.equal((await db.query('SELECT 1 FROM transcripts WHERE battle_id = 5')).rowCount, 0, 'tried again later');
 });
+
+test('order: trending first, then most viewed, least viewed last', { skip }, async () => {
+  await db.query('DELETE FROM battles');
+  await db.query('DELETE FROM videos');
+  // Oldest favorite, a rising old battle, a new hit, a new upload nobody watches, and one with no views known.
+  const V = [['classic', 9000000, 3000, null], ['rising', 500000, 2000, 7000], ['newhit', 300000, 3, null], ['quietnew', 40, 5, 1], ['unknown', null, 900, null], ['older', 20000, 900, null]];
+  for (const [title, views, age, gained] of V) {
+    const { rows: [v] } = await db.query(`INSERT INTO videos (youtube_video_id, title, duration_seconds, view_count, published_at, parse_status) VALUES ($1, $1, 600, $2, now() - $3 * interval '1 day', 'approved') RETURNING id`, [title, views, age]);
+    const { rows: [b] } = await db.query('INSERT INTO battles (title, video_id) VALUES ($1, $2) RETURNING id', [title, v.id]);
+    await db.query('INSERT INTO battle_participants VALUES ($1, 1, 1), ($1, 2, 2)', [b.id]);
+    if (gained) await db.query('INSERT INTO video_view_history VALUES ($1, current_date - 7, $2), ($1, current_date, $3)', [v.id, views - gained, views]);
+  }
+  const order = [];
+  for (let b = await t.nextBattle(1e6); b; b = await t.nextBattle(1e6)) {
+    order.push(b.title);
+    await db.query(`INSERT INTO transcripts (battle_id, status) VALUES ($1, 'draft')`, [b.id]);
+  }
+  assert.deepEqual(order, ['newhit', 'rising', 'classic', 'older', 'quietnew', 'unknown']);
+});
