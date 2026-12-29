@@ -40,7 +40,7 @@ before(async () => {
     const reply = (o, reason = 'STOP') => rs.end(JSON.stringify({ candidates: [{ finishReason: reason, content: { parts: [{ text: JSON.stringify(o) }] } }] }));
     if (busy > 0) { busy -= 1; rs.statusCode = 503; return rs.end('{"error":{"message":"high demand"}}'); }
     models.push(rq.url.match(/models\/([^:]+)/)[1]);
-    if (id === 'quota000001') { rs.statusCode = 429; return rs.end('{"error":{"message":"quota"}}'); }
+    if (id === 'quota000001') { rs.statusCode = 429; return rs.end('{"error":{"message":"Quota exceeded: requests per day"}}'); }
     if (id === 'blocked0001') return reply({}, 'RECITATION');
     if (prompt.startsWith('Listen')) return reply({ answer: /ONE: .*pusong/.test(prompt) ? 'ONE' : /TWO: .*pusong/.test(prompt) ? 'TWO' : 'UNSURE' });
     const lines = [];
@@ -61,7 +61,7 @@ before(async () => {
   await db.query(`INSERT INTO emcees (display_name, slug) VALUES ('Alon', 'alon'), ('Bato', 'bato')`);
   await db.query(`INSERT INTO emcee_aliases (emcee_id, alias, normalized_alias) VALUES (1, 'Alon', 'alon'), (1, 'Alon Bagsik', 'alonbagsik')`);
   for (const [i, v] of ['absolute001', 'relative001', 'guessing001', 'blocked0001'].entries()) {
-    await db.query(`INSERT INTO videos (youtube_video_id, title, duration_seconds, view_count, parse_status) VALUES ($1, $1, 1230, $2, 'approved')`, [v, 1000 - i]);
+    await db.query(`INSERT INTO videos (youtube_video_id, title, duration_seconds, view_count, parse_status) VALUES ($1, $1, 1500, $2, 'approved')`, [v, 1000 - i]);
     await db.query(`INSERT INTO battles (title, video_id) VALUES ($1, $2)`, [v, i + 1]);
     await db.query(`INSERT INTO battle_participants VALUES ($1, 1, 1), ($1, 2, 2)`, [i + 1]);
   }
@@ -94,14 +94,14 @@ test('publishes good drafts, holds back bad ones, most viewed first', { skip }, 
   assert.deepEqual(rows.map((x) => x.status), ['draft', 'draft', 'held', 'held']);
   assert.match(rows[2].error, /two listens/);
   assert.match(rows[3].error, /RECITATION/);
-  assert.deepEqual(models.slice(0, 2), ['gemini-3.5-flash', 'gemini-3.8-flash'], 'the backup model steps in, then the preferred one is used again');
+  assert.deepEqual(models.slice(0, 2), ['gemini-3.6-flash', 'gemini-3.8-flash'], 'the backup model steps in, then the preferred one is used again');
   assert.equal(calls[0].id, 'absolute001');
   assert.match(calls[0].prompt, /A = Alon \(also called Alon Bagsik\)/);
-  assert.match(calls[2].prompt, /previous part ended in round 2/);
+  assert.match(calls[2].prompt, /previous part ended in round 3/);
   // Both ways of counting time end up the same, with nothing repeated where clips overlap.
   for (const id of [1, 2]) {
     const { body } = await req(`/api/public/battles/${id}/transcript`);
-    assert.deepEqual(body.lines.map((l) => l.at), Array.from({ length: 246 }, (_, i) => i * 5));
+    assert.deepEqual(body.lines.map((l) => l.at), Array.from({ length: 300 }, (_, i) => i * 5));
     // Judging is its own part, not the tail of the last round.
     assert.deepEqual([body.lines.find((l) => l.at === 1095).round, body.lines.find((l) => l.at === 1100).round, body.lines.at(-1).round], [3, 99, 99]);
   }
@@ -142,6 +142,7 @@ test('stops politely when Gemini’s free limit is used up', { skip }, async () 
   await db.query(`INSERT INTO battle_participants VALUES (5, 1, 1), (5, 2, 2)`);
   const r = await t.transcribeBattles();
   assert.match(r.stopped, /limit/);
+  assert.deepEqual(models.slice(-3), ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3-flash-preview'], 'each model is tried once, without waiting');
   assert.equal((await db.query('SELECT 1 FROM transcripts WHERE battle_id = 5')).rowCount, 0, 'tried again later');
 });
 

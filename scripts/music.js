@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { pool } from '../src/db.js';
 import { fromMusicBrainz, fromYouTube, newMusic } from '../src/discography.js';
 
+process.env.MUSICBRAINZ_RETRIES ??= '8';
 const log = (line) => console.log(line);
 const until = Date.now() + Number(process.env.MUSIC_RUN_MINUTES ?? 30) * 60_000;
 const step = async (name, fn) => {

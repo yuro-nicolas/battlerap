@@ -308,6 +308,7 @@ Deploy (Neon + Render + Vercel), then Phase 2: community submissions.
 - **Checks:** a transcript is held back when lines are missing, one side is absent, a line repeats too often, or a second listen to a three-minute sample matches less than `TRANSCRIBE_MIN_AGREEMENT` (default 0.6). Held ones are retried twice, a day apart.
 - **Fan fixes:** each line has a Fix button. The next run listens to that moment again and applies the fix when it hears the fan's wording; unclear ones stay in the Inbox. Words from accepted fixes are given to Gemini for later battles.
 - **Endings:** a text-only check finds where the last round ends, so judging and outros are their own part (rounds 99 and 98).
+- **Models:** the free tier allows about 20 requests per model per day, resetting at midnight Pacific. Listening uses `GEMINI_MODEL` and text questions `GEMINI_TEXT_MODEL`, each a comma-separated list worked through in order.
 - **Budget:** `TRANSCRIBE_DAILY_MINUTES` of video a day (default 420).
 - **Admin:** the Transcripts tab shows progress and can hide one.
 

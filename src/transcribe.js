@@ -3,7 +3,7 @@ import { query, pool } from './db.js';
 import { GeminiError, askVideo, geminiModel } from './gemini.js';
 
 const KIND = 'transcribe'; // api_usage units are seconds of video
-const CHUNK = 600; // timestamps drift in long clips, so battles are read ten minutes at a time
+const CHUNK = 1200; // long clips drift, short ones use up the free requests: twenty minutes at a time
 const OVERLAP = 4;
 const SAMPLE = 180;
 const MIN_AGREEMENT = () => Number(process.env.TRANSCRIBE_MIN_AGREEMENT ?? 0.6);
@@ -255,7 +255,7 @@ export async function nextBattle(maxSeconds) {
                FROM battle_participants bp JOIN emcees e ON e.id = bp.emcee_id WHERE bp.battle_id = b.id GROUP BY bp.side) s) AS sides
      FROM battles b JOIN videos v ON v.id = b.video_id LEFT JOIN transcripts t ON t.battle_id = b.id
           LEFT JOIN trending tr ON tr.id = b.id
-     WHERE b.status = 'published' AND v.duration_seconds BETWEEN 180 AND 9000
+     WHERE b.status = 'published' AND v.duration_seconds BETWEEN 181 AND 9000
        AND v.duration_seconds + ${SAMPLE + 60} <= $1
        AND (SELECT count(DISTINCT side) FROM battle_participants WHERE battle_id = b.id) >= 2
        AND (t.battle_id IS NULL OR (t.status = 'held' AND t.attempts < 3 AND t.updated_at < now() - interval '1 day'))

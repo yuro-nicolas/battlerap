@@ -11,7 +11,7 @@ const caaBase = () => (process.env.COVERART_BASE || 'https://coverartarchive.org
 const agent = () => `Battlerap/1.0 ( ${process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://battlerap.onrender.com'} )`;
 
 let last = 0;
-async function mb(path) {
+async function mb(path, attempt = 0) {
   // Keep to MusicBrainz's limit of one request a second.
   const waitMs = last + 1100 - Date.now();
   if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
@@ -19,6 +19,11 @@ async function mb(path) {
   const res = await fetch(`${mbBase()}${path}${path.includes('?') ? '&' : '?'}fmt=json`, { headers: { 'user-agent': agent(), accept: 'application/json' } })
     .catch(() => null);
   if (!res) throw new HttpError(502, 'Couldn’t reach MusicBrainz. Try again in a minute');
+  // Shared addresses (GitHub's) are often told to wait; background jobs do, the admin page doesn't.
+  if (res.status === 503 && attempt < Number(process.env.MUSICBRAINZ_RETRIES ?? 0)) {
+    await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)));
+    return mb(path, attempt + 1);
+  }
   if (res.status === 503) throw new HttpError(503, 'MusicBrainz is busy. Wait a few seconds and try again');
   if (res.status === 404) throw new HttpError(404, 'Not found on MusicBrainz');
   if (!res.ok) throw new HttpError(502, `MusicBrainz answered ${res.status}`);
