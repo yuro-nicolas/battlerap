@@ -36,7 +36,7 @@ export async function askVideo({ videoId, start, end, prompt, schema }) {
       { text: prompt },
     ] }],
     safetySettings: SAFETY,
-    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, mediaResolution: 'MEDIA_RESOLUTION_LOW', maxOutputTokens: 65536 },
   });
   const wait = Number(process.env.GEMINI_RETRY_MS ?? 20000);
   let problem = 'no model available';

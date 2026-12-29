@@ -136,7 +136,16 @@ export async function learnedWords(limit = 80) {
 
 async function read(battle, start, end, glossary, previous) {
   const from = Math.max(0, start - (previous.length ? OVERLAP : 0));
-  const raw = await ask({ videoId: battle.video, start: from, end, prompt: promptFor(battle, glossary, previous), schema: LINE_SCHEMA });
+  let raw;
+  try {
+    raw = await ask({ videoId: battle.video, start: from, end, prompt: promptFor(battle, glossary, previous), schema: LINE_SCHEMA });
+  } catch (err) {
+    // Too much text for one answer, or it got stuck repeating itself: shorter parts fix both.
+    if (!/MAX_TOKENS|not valid JSON/.test(err.message) || end - start < 300) throw err;
+    const middle = Math.round((start + end) / 2);
+    const first = await read(battle, start, middle, glossary, previous);
+    return [...first, ...await read(battle, middle, end, glossary, [...previous, ...first])];
+  }
   return cleanChunk(raw, { start: from, end, sides: battle.sides, previous });
 }
 

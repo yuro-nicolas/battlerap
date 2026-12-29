@@ -41,6 +41,7 @@ before(async () => {
     if (busy > 0) { busy -= 1; rs.statusCode = 503; return rs.end('{"error":{"message":"high demand"}}'); }
     models.push(rq.url.match(/models\/([^:]+)/)[1]);
     if (id === 'quota000001') { rs.statusCode = 429; return rs.end('{"error":{"message":"Quota exceeded: requests per day"}}'); }
+    if (id === 'toolong0001' && end - start > 700) return reply({}, 'MAX_TOKENS');
     if (id === 'blocked0001') return reply({}, 'RECITATION');
     if (prompt.startsWith('Listen')) return reply({ answer: /ONE: .*pusong/.test(prompt) ? 'ONE' : /TWO: .*pusong/.test(prompt) ? 'TWO' : 'UNSURE' });
     const lines = [];
@@ -172,4 +173,11 @@ test('one requested battle, even ahead of the queue or after being held today', 
   await db.query(`UPDATE transcripts SET status = 'held', updated_at = now(), attempts = 5 WHERE battle_id = $1`, [older]);
   assert.equal((await t.nextBattle(1e6, older)).title, 'older');
   assert.equal(await t.nextBattle(1e6), null);
+});
+
+test('a part that is too long for one answer is read in halves', { skip }, async () => {
+  process.env.GEMINI_MODEL = 'fresh-model'; // the usual ones ran out in an earlier test
+  const r = await t.transcribe({ video: 'toolong0001', duration: 1500, sides: [{ side: 1, names: 'A' }, { side: 2, names: 'B' }] });
+  assert.deepEqual(r.lines.map((l) => l.start_seconds), Array.from({ length: 300 }, (_, i) => i * 5));
+  assert.deepEqual(r.problems, []);
 });
