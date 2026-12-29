@@ -104,6 +104,18 @@ async function validate(body) {
       if (!contact) throw new HttpError(400, 'Leave a way to reach you, so we can confirm');
       return { type: 'removal', payload: { kind: 'removal', page, note } };
     }
+    case 'line': {
+      const lineId = Number(body.line_id);
+      const l = await query(
+        `SELECT l.id, l.text, l.battle_id FROM transcript_lines l
+         JOIN transcripts t ON t.battle_id = l.battle_id AND t.status = 'draft'
+         JOIN battles b ON b.id = l.battle_id AND b.status = 'published' WHERE l.id = $1`, [Number.isInteger(lineId) ? lineId : 0]);
+      if (!l.rows.length) throw new HttpError(404, 'That line has changed. Reload the page.');
+      const fixed = text(body.text, 400).replace(/\s+/g, ' ');
+      if (!fixed) throw new HttpError(400, 'Write the line as it was said');
+      if (fixed === l.rows[0].text) throw new HttpError(400, 'That is already how the line reads');
+      return { type: 'correction', payload: { kind: 'line', battle_id: l.rows[0].battle_id, line_id: lineId, old_text: l.rows[0].text, text: fixed } };
+    }
     case 'other': {
       if (!note) throw new HttpError(400, 'Write what should change');
       const battleId = body.battle_id ? Number(body.battle_id) : null;
@@ -242,6 +254,13 @@ export async function acceptSubmission(id, edits = {}) {
     } else if (sub.type === 'correction' && p.kind === 'name') {
       await renameEmcee(client, p.emcee_id, edits.new_name ?? p.new_name);
       applied = { emcee_id: p.emcee_id, name: edits.new_name ?? p.new_name };
+    } else if (sub.type === 'correction' && p.kind === 'line') {
+      const fixed = text(edits.text ?? p.text, 400);
+      if (!fixed) throw new HttpError(400, 'Write the line as it was said');
+      const { rowCount } = await client.query(
+        'UPDATE transcript_lines SET original_text = coalesce(original_text, text), text = $2 WHERE id = $1', [p.line_id, fixed]);
+      if (!rowCount) throw new HttpError(409, 'That line is gone. Dismiss this fix.');
+      applied = { battle_id: p.battle_id, line_id: p.line_id, text: fixed };
     }
     await finish(client, sub, 'approved', edits.note, applied);
     return { applied: applied ?? null };

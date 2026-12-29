@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const TABS = [['pending', 'To review'], ['approved', 'Accepted'], ['rejected', 'Dismissed']];
-const KIND = { music: 'Music', removal: 'Removal request', event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message' };
+const KIND = { music: 'Music', removal: 'Removal request', event: 'Event', battle: 'Missing battle', result: 'Result', name: 'Name fix', other: 'Message', line: 'Transcript fix' };
 const kindOf = (s) => (s.type === 'correction' ? s.payload.kind : s.type);
 
 const ytLink = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -16,7 +16,7 @@ function Item({ sub, leagues, onDone, onError }) {
     league_id: p.league_id ? String(p.league_id) : '',
     winner_side: p.winner_side,
     proof_url: p.proof_url || '',
-    new_name: p.new_name || '',
+    new_name: p.new_name || '', line_text: p.text || '',
     m_name: p.name || '', m_artist: p.artist || '', m_members: p.members || '', m_year: p.year ? String(p.year) : '',
     ev_name: p.name || '', ev_date: p.date || '', ev_city: p.city || '', ev_venue: p.venue || '', ev_card: p.card || '',
   });
@@ -31,6 +31,7 @@ function Item({ sub, leagues, onDone, onError }) {
         if (kind === 'battle') body = { names: edits.names.trim(), league_id: edits.league_id || null };
         if (kind === 'result') body = { winner_side: Number(edits.winner_side), proof_url: edits.proof_url.trim() };
         if (kind === 'name') body = { new_name: edits.new_name.trim() };
+        if (kind === 'line') body = { text: edits.line_text.trim() };
         if (kind === 'music') body = { name: edits.m_name, artist: edits.m_artist, members: edits.m_members, year: edits.m_year || null };
         if (kind === 'event') body = { name: edits.ev_name, date: edits.ev_date, city: edits.ev_city, venue: edits.ev_venue, card: edits.ev_card, league_id: edits.league_id || null };
       }
@@ -43,7 +44,7 @@ function Item({ sub, leagues, onDone, onError }) {
     }
   }
 
-  const acceptLabel = { music: p.kind === 'crew' ? 'Add crew' : 'Add release', removal: 'Mark done', event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done' }[kind];
+  const acceptLabel = { music: p.kind === 'crew' ? 'Add crew' : 'Add release', removal: 'Mark done', event: 'Add event', battle: 'Add battle', result: 'Set winner', name: 'Rename', other: 'Mark done', line: 'Apply fix' }[kind];
   return (
     <li className="inbox-item">
       <header className="inbox-head">
@@ -155,6 +156,15 @@ function Item({ sub, leagues, onDone, onError }) {
         <div className="inbox-body">
           <p>About: {/^https?:\/\//.test(p.page) || p.page.startsWith('/') ? <a href={p.page} target="_blank" rel="noreferrer">{p.page}</a> : p.page}</p>
           <p className="muted">Make the change yourself (remove the photo, edit the profile, hide the battle), then mark it done.</p>
+        </div>
+      )}
+
+      {kind === 'line' && (
+        <div className="inbox-body">
+          <p><a href={`/battles/${p.battle_id}`} target="_blank" rel="noreferrer">{sub.battle_title}</a></p>
+          <p className="muted">Now: {p.old_text}</p>
+          {pending ? <label>Should be <input value={edits.line_text} onChange={set('line_text')} /></label> : <p>{p.text}</p>}
+          {pending && <p className="muted">{p.checked ? `The second listen couldn't settle this one (${p.checked}).` : 'Will be checked against the video automatically within two hours.'}</p>}
         </div>
       )}
 

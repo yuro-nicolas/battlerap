@@ -23,6 +23,7 @@
     "set-admin-password": "node scripts/set-admin-password.js",
     "push:renew": "node scripts/push-renew.js",
     "match:youtube": "node scripts/match-youtube.js",
+    "transcribe": "node scripts/transcribe.js",
     "check:feeds": "node scripts/check-feeds.js"
   },
   "dependencies": {

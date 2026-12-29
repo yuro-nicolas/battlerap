@@ -300,3 +300,12 @@ Online, the admin always needs the login.
 ## Next
 
 Deploy (Neon + Render + Vercel), then Phase 2: community submissions.
+
+## Transcripts
+
+`npm run transcribe` (run every two hours by `.github/workflows/transcribe.yml`) writes a transcript for each battle, this week's uploads first and then the most viewed. Gemini opens the public YouTube link itself; nothing is downloaded. It needs `GEMINI_API_KEY`, locally in `.env` and as a GitHub Actions secret.
+
+- **Checks:** a transcript is held back when lines are missing, one side is absent, a line repeats too often, or a second listen to a three-minute sample matches less than `TRANSCRIBE_MIN_AGREEMENT` (default 0.6). Held ones are retried twice, a day apart.
+- **Fan fixes:** each line has a Fix button. The next run listens to that moment again and applies the fix when it hears the fan's wording; unclear ones stay in the Inbox. Words from accepted fixes are given to Gemini for later battles.
+- **Budget:** `TRANSCRIBE_DAILY_MINUTES` of video a day (default 420).
+- **Admin:** the Transcripts tab shows progress and can hide one.

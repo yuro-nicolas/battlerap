@@ -372,6 +372,31 @@ export function adminRouter() {
   });
 
   // Inbox of community submissions.
+  r.get('/transcripts', async (req, res) => {
+    const [totals, items] = await Promise.all([
+      query(`SELECT (SELECT count(*)::int FROM transcripts WHERE status = 'draft') AS published,
+                    (SELECT count(*)::int FROM transcripts WHERE status = 'held') AS held,
+                    (SELECT count(*)::int FROM battles b JOIN videos v ON v.id = b.video_id WHERE b.status = 'published'
+                       AND NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.battle_id = b.id)) AS waiting`),
+      query(`SELECT t.battle_id, b.title, t.status, t.agreement, t.error, t.updated_at,
+                    (SELECT count(*)::int FROM transcript_lines l WHERE l.battle_id = t.battle_id) AS lines,
+                    (SELECT count(*)::int FROM transcript_lines l WHERE l.battle_id = t.battle_id AND l.original_text IS NOT NULL) AS fixed
+             FROM transcripts t JOIN battles b ON b.id = t.battle_id ORDER BY t.updated_at DESC LIMIT 200`),
+    ]);
+    res.json({ ...totals.rows[0], items: items.rows });
+  });
+  // Take a transcript down, or put it (or a held one) up.
+  r.post('/transcripts/:id/status', async (req, res) => {
+    const status = req.body?.status;
+    if (!['draft', 'hidden'].includes(status)) throw new HttpError(400, 'Unknown status');
+    const { rows } = await query('SELECT status FROM transcripts WHERE battle_id = $1', [Number(req.params.id) || 0]);
+    if (!rows.length) throw new HttpError(404, 'Transcript not found');
+    await query('UPDATE transcripts SET status = $2, updated_at = now() WHERE battle_id = $1', [Number(req.params.id), status]);
+    await query('INSERT INTO audit_log (action, entity, entity_id, before_json, after_json) VALUES ($1, $2, $3, $4, $5)',
+      [status === 'hidden' ? 'hide_transcript' : 'show_transcript', 'transcript', Number(req.params.id), { status: rows[0].status }, { status }]);
+    res.json({ status });
+  });
+
   r.get('/submissions/counts', async (req, res) => {
     const { rows } = await query(`SELECT status, count(*)::int AS n FROM submissions GROUP BY status`);
     res.json(Object.fromEntries(rows.map((r) => [r.status, r.n])));

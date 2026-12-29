@@ -219,6 +219,35 @@ export function publicRouter() {
     res.json({ ...battle, rematches, related: related.rows });
   });
 
+  r.get('/battles/:id/transcript', async (req, res) => {
+    const id = Number(req.params.id);
+    const { rows } = await query(
+      `SELECT l.id, l.round, l.side, l.start_seconds AS at, l.text
+       FROM transcript_lines l
+       JOIN transcripts t ON t.battle_id = l.battle_id AND t.status = 'draft'
+       JOIN battles b ON b.id = l.battle_id AND b.status = 'published'
+       WHERE l.battle_id = $1 ORDER BY l.position`, [Number.isInteger(id) && id > 0 && id < 2 ** 31 ? id : 0]);
+    res.json({ lines: rows });
+  });
+
+  // Search inside what was said, across every battle.
+  r.get('/lines', async (req, res) => {
+    const q = String(req.query.q ?? '').trim().slice(0, 100);
+    if (q.length < 3) return res.json({ items: [] });
+    const { rows } = await query(
+      `SELECT l.id, l.text, l.round, l.side, l.start_seconds AS at, b.id AS battle_id, b.title,
+              (SELECT string_agg(e.display_name, ' & ' ORDER BY e.display_name) FROM battle_participants bp
+               JOIN emcees e ON e.id = bp.emcee_id WHERE bp.battle_id = b.id AND bp.side = l.side) AS speaker
+       FROM transcript_lines l
+       JOIN transcripts t ON t.battle_id = l.battle_id AND t.status = 'draft'
+       JOIN battles b ON b.id = l.battle_id AND b.status = 'published'
+       LEFT JOIN videos v ON v.id = b.video_id
+       WHERE l.side IS NOT NULL AND l.text ILIKE $1
+       ORDER BY v.view_count DESC NULLS LAST, l.position LIMIT 30`,
+      [`%${q.replace(/[\\%_]/g, '\\$&')}%`]);
+    return res.json({ items: rows });
+  });
+
   r.get('/emcees', async (req, res) => {
     const page = pageOf(req.query);
     // Each sort has a natural direction (most first, or A to Z); dir=asc|desc overrides it.

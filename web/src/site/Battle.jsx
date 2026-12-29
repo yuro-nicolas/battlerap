@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getYouTube, usePlayer } from './player.jsx';
 import { BattleCard, BigMatchup, Rail, SideNames, Status, fmtDate, matchupText, useApi, useTitle } from './shared.jsx';
 
+import { FullTranscript, LiveLines, Timeline, ViewPicker, useCurrentLine, useTranscriptView, useTurns } from './Transcript.jsx';
+
+const NONE = [];
 const FORMAT = { '2v2': '2 on 2', '3v3': '3 on 3', multi: 'Multi-way battle', other: 'Uneven teams' };
 
 export default function Battle() {
@@ -11,6 +14,20 @@ export default function Battle() {
   const b = state.data;
   useTitle(b ? matchupText(b) : null);
   const video = useRef(null);
+  const player = useRef(null); // the YouTube player, once it answers
+  const [params] = useSearchParams();
+  const startAt = useRef(0);
+  startAt.current = Math.max(0, Number(params.get('t')) || 0); // links from line search
+  const lines = useApi(`/battles/${id}/transcript`).data?.lines ?? NONE;
+  const turns = useTurns(lines);
+  const [view, setView] = useTranscriptView();
+  const index = useCurrentLine(lines, player);
+  const names = useMemo(() => Object.fromEntries((b?.sides ?? []).map((s) => [s.side, s.members.map((m) => m.name).join(' & ')])), [b]);
+  const seek = (at) => {
+    player.current?.seekTo?.(at, true);
+    player.current?.playVideo?.();
+    video.current?.scrollIntoView({ block: 'nearest' });
+  };
   const music = usePlayer();
   const pauseMusic = useRef(music?.pauseForVideo);
   pauseMusic.current = music?.pauseForVideo;
@@ -24,9 +41,9 @@ export default function Battle() {
     getYouTube().then((YT) => {
       if (gone || !el.isConnected) return;
       // Attach to the existing iframe (not destroyed later: that would remove the iframe React owns).
-      new YT.Player(el, { events: { onStateChange: (e) => { if (e.data === 1) pauseMusic.current?.(); } } }); // eslint-disable-line no-new
+      new YT.Player(el, { events: { onReady: (e) => { if (gone) return; player.current = e.target; if (startAt.current) e.target.seekTo(startAt.current, true); }, onStateChange: (e) => { if (e.data === 1) pauseMusic.current?.(); } } }); // eslint-disable-line no-new
     }).catch(() => {});
-    return () => { gone = true; };
+    return () => { gone = true; player.current = null; };
   }, [b?.youtube_video_id]);
 
   if (!b) return <Status state={state} notFound="This battle isn't in the archive." />;
@@ -35,7 +52,7 @@ export default function Battle() {
   return (
     <article className="stack narrow-top">
       {b.youtube_video_id && (
-        <div className="theater">
+        <div className={`theater${lines.length && view === 'live' ? ' with-live' : ''}`}>
           <div className="player">
             <iframe
               key={b.youtube_video_id}
@@ -47,6 +64,13 @@ export default function Battle() {
               allowFullScreen
             />
           </div>
+          {lines.length > 0 && view === 'live' && <LiveLines lines={lines} index={index} names={names} onSeek={seek} />}
+        </div>
+      )}
+      {b.youtube_video_id && lines.length > 0 && (
+        <div className="tr-tools">
+          <ViewPicker view={view} onChange={setView} />
+          {view !== 'off' && <Timeline lines={lines} turns={turns} index={index} names={names} onSeek={seek} />}
         </div>
       )}
 
@@ -78,6 +102,8 @@ export default function Battle() {
           )}
         </div>
       </header>
+
+      {lines.length > 0 && view === 'full' && <FullTranscript lines={lines} turns={turns} index={index} names={names} onSeek={seek} />}
 
       {b.rematches.length > 0 && (
         <Rail title="Other battles between them">

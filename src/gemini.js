@@ -1,0 +1,59 @@
+// Small Gemini client. Gemini opens public YouTube links itself, so no video or audio is
+// ever downloaded here (YouTube's API policies don't allow that).
+const base = () => process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta';
+export const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
+/** `stop`: the whole run should end (bad key, unknown model, quota used up), not just this battle. */
+export class GeminiError extends Error {
+  constructor(message, { stop = false, quota = false } = {}) {
+    super(message);
+    this.stop = stop;
+    this.quota = quota; // out of free usage for now, not a fault
+  }
+}
+
+// Battle rap is insults by design; the default filters would blank out ordinary verses.
+const SAFETY = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT']
+  .map((c) => ({ category: `HARM_CATEGORY_${c}`, threshold: 'BLOCK_NONE' }));
+
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** Asks about seconds [start, end) of a YouTube video and returns the parsed JSON answer. */
+export async function askVideo({ videoId, start, end, prompt, schema }) {
+  const body = JSON.stringify({
+    contents: [{ role: 'user', parts: [
+      { fileData: { fileUri: `https://www.youtube.com/watch?v=${videoId}` }, videoMetadata: { startOffset: `${start}s`, endOffset: `${end}s` } },
+      { text: prompt },
+    ] }],
+    safetySettings: SAFETY,
+    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+  });
+  const wait = Number(process.env.GEMINI_RETRY_MS ?? 45000);
+  for (let attempt = 1; ; attempt += 1) {
+    let res;
+    let data;
+    try {
+      res = await fetch(`${base()}/models/${geminiModel()}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body,
+        signal: AbortSignal.timeout(300_000),
+      });
+      data = await res.json().catch(() => ({}));
+    } catch (err) {
+      if (attempt < 3) { await sleep(wait); continue; }
+      throw new GeminiError(`Couldn't reach Gemini: ${err.message}`, { stop: true });
+    }
+    if (res.ok) {
+      const c = data.candidates?.[0];
+      const text = (c?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+      const reason = c?.finishReason || data.promptFeedback?.blockReason || 'no answer';
+      if (reason !== 'STOP') throw new GeminiError(`Gemini stopped early (${reason})`);
+      try { return JSON.parse(text); } catch { throw new GeminiError('Gemini sent an answer that is not valid JSON'); }
+    }
+    const message = data.error?.message || `HTTP ${res.status}`;
+    if ((res.status === 429 || res.status >= 500) && attempt < 3) { await sleep(wait * attempt); continue; }
+    const stop = [401, 404, 429].includes(res.status) || res.status >= 500 || /api key/i.test(message);
+    throw new GeminiError(`Gemini: ${message}`, { stop, quota: res.status === 429 });
+  }
+}

@@ -1,0 +1,135 @@
+// AI transcripts, against a stand-in Gemini.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+
+const DB = process.env.TEST_DATABASE_URL;
+const skip = !DB && 'set TEST_DATABASE_URL to run';
+let server, base, db, t, ai, accept;
+const calls = [];
+const secs = (s) => Number(s.replace('s', ''));
+const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+const TEXT = (s) => `linya numero ${s} galing sa puso ko ${s * 7} at isip`;
+
+const req = async (path, body) => {
+  const res = await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+const send = (o) => req('/api/public/submissions', o);
+
+before(async () => {
+  if (skip) return;
+  Object.assign(process.env, { DATABASE_URL: DB, NODE_ENV: 'test', GEMINI_API_KEY: 'k', GEMINI_RETRY_MS: '1' });
+  delete process.env.ADMIN_PASSWORD_HASH;
+  ai = createServer(async (rq, rs) => {
+    let raw = '';
+    for await (const c of rq) raw += c;
+    const { contents: [{ parts }] } = JSON.parse(raw);
+    const id = parts[0].fileData.fileUri.split('v=')[1];
+    const start = secs(parts[0].videoMetadata.startOffset);
+    const end = secs(parts[0].videoMetadata.endOffset);
+    const prompt = parts[1].text;
+    calls.push({ id, start, end, prompt });
+    const reply = (o, reason = 'STOP') => rs.end(JSON.stringify({ candidates: [{ finishReason: reason, content: { parts: [{ text: JSON.stringify(o) }] } }] }));
+    if (id === 'quota000001') { rs.statusCode = 429; return rs.end('{"error":{"message":"quota"}}'); }
+    if (id === 'blocked0001') return reply({}, 'RECITATION');
+    if (prompt.startsWith('Listen')) return reply({ answer: /ONE: .*pusong/.test(prompt) ? 'ONE' : /TWO: .*pusong/.test(prompt) ? 'TWO' : 'UNSURE' });
+    const lines = [];
+    for (let s = Math.ceil(start / 5) * 5; s < end; s += 5) {
+      const at = id === 'relative001' ? s - start : s; // some answers count from the clip's start
+      const text = id === 'guessing001' ? `hula ${calls.length} ${calls.length * s} ${Math.sin(s * calls.length)}` : TEXT(s);
+      lines.push({ time: mmss(at), round: 1 + Math.floor(s / 480), speaker: s % 120 < 60 ? 'A' : 'B', text });
+    }
+    return reply({ lines });
+  }).listen(0);
+  await new Promise((r) => ai.once('listening', r));
+  process.env.GEMINI_API_BASE = `http://127.0.0.1:${ai.address().port}`;
+  db = await import('../src/db.js');
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  const schema = await readFile(new URL('../db/schema.sql', import.meta.url), 'utf8');
+  await db.query(schema);
+  await db.query(schema); // safe to repeat
+  await db.query(`INSERT INTO emcees (display_name, slug) VALUES ('Alon', 'alon'), ('Bato', 'bato')`);
+  await db.query(`INSERT INTO emcee_aliases (emcee_id, alias, normalized_alias) VALUES (1, 'Alon', 'alon'), (1, 'Alon Bagsik', 'alonbagsik')`);
+  for (const [i, v] of ['absolute001', 'relative001', 'guessing001', 'blocked0001'].entries()) {
+    await db.query(`INSERT INTO videos (youtube_video_id, title, duration_seconds, view_count, parse_status) VALUES ($1, $1, 1230, $2, 'approved')`, [v, 1000 - i]);
+    await db.query(`INSERT INTO battles (title, video_id) VALUES ($1, $2)`, [v, i + 1]);
+    await db.query(`INSERT INTO battle_participants VALUES ($1, 1, 1), ($1, 2, 2)`, [i + 1]);
+  }
+  t = await import('../src/transcribe.js');
+  accept = (await import('../server/submissions.js')).acceptSubmission;
+  const { createApp } = await import('../server/app.js');
+  server = createApp().listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { if (skip) return; server.close(); ai.close(); await db.pool.end(); });
+
+test('times, agreement and round order', { skip }, () => {
+  assert.equal(t.toSeconds('1:02:03'), 3723);
+  assert.equal(t.toSeconds('soon'), null);
+  assert.equal(t.agreementOf('Ako ang hari', 'ako ang HARI!'), 1);
+  assert.ok(t.agreementOf('ako ang hari dito', 'wala kang alam sa rap') < 0.3);
+  const sides = [{ side: 1 }, { side: 2 }];
+  const out = t.cleanChunk({ lines: [
+    { time: '00:01', round: 0, speaker: 'HOST', text: 'mic check' }, { time: '00:05', round: 1, speaker: 'A', text: 'una' },
+    { time: '00:04', round: 9, speaker: 'B', text: 'dos' }, { time: '00:09', round: 1, speaker: 'Z', text: 'tres' }, { time: 'x', round: 1, speaker: 'A', text: 'wala' },
+  ] }, { start: 0, end: 60, sides });
+  assert.deepEqual(out.map((l) => [l.start_seconds, l.round, l.side]), [[1, 0, null], [5, 1, 1], [5, 2, 2], [9, 2, null]]);
+});
+
+test('publishes good drafts, holds back bad ones, most viewed first', { skip }, async () => {
+  const r = await t.transcribeBattles();
+  assert.deepEqual([r.done, r.held], [2, 2]);
+  const { rows } = await db.query('SELECT battle_id, status, agreement, error FROM transcripts ORDER BY battle_id');
+  assert.deepEqual(rows.map((x) => x.status), ['draft', 'draft', 'held', 'held']);
+  assert.match(rows[2].error, /two listens/);
+  assert.match(rows[3].error, /RECITATION/);
+  assert.equal(calls[0].id, 'absolute001');
+  assert.match(calls[0].prompt, /A = Alon \(also called Alon Bagsik\)/);
+  assert.match(calls[1].prompt, /previous part ended in round 2/);
+  // Both ways of counting time end up the same, with nothing repeated where clips overlap.
+  for (const id of [1, 2]) {
+    const { body } = await req(`/api/public/battles/${id}/transcript`);
+    assert.deepEqual(body.lines.map((l) => l.at), Array.from({ length: 246 }, (_, i) => i * 5));
+  }
+  assert.deepEqual((await req('/api/public/battles/3/transcript')).body.lines, []);
+  assert.equal((await t.transcribeBattles()).done, 0, 'nothing is done twice in a day');
+});
+
+test('fan fixes: checked against the video, applied, and learned from', { skip }, async () => {
+  const line = (await req('/api/public/battles/1/transcript')).body.lines[3];
+  assert.equal((await send({ type: 'line', line_id: line.id, text: line.text })).status, 400);
+  assert.equal((await send({ type: 'line', line_id: 'x', text: 'a' })).status, 404);
+  assert.equal((await send({ type: 'line', line_id: line.id, text: line.text.replace('puso', 'pusong') })).status, 201);
+  assert.equal((await send({ type: 'line', line_id: line.id + 1, text: 'ibang iba na talaga to' })).status, 201);
+  assert.equal((await send({ type: 'line', line_id: line.id + 2, text: `${TEXT(25)} oo` })).status, 201);
+  const r = await t.judgeFixes({ accept });
+  assert.deepEqual(r, { applied: 1, left: 2 });
+  assert.match((await req('/api/public/battles/1/transcript')).body.lines[3].text, /pusong/);
+  assert.deepEqual(await t.learnedWords(), ['pusong']);
+  assert.equal((await t.judgeFixes({ accept })).left, 0, 'each fix is judged once');
+  const pending = (await req('/api/admin/submissions?status=pending')).body;
+  assert.equal(pending.length, 2);
+  assert.equal((await req(`/api/admin/submissions/${pending[0].id}/accept`, { text: 'ayos na' })).status, 200);
+  assert.equal((await req('/api/public/battles/1/transcript')).body.lines[4].text, 'ayos na');
+});
+
+test('line search, and hiding a transcript', { skip }, async () => {
+  assert.equal((await req('/api/public/lines?q=pusong')).body.items[0].speaker, 'Alon');
+  assert.equal((await req('/api/public/lines?q=%25%25%25')).body.items.length, 0);
+  assert.equal((await req('/api/admin/transcripts')).body.published, 2);
+  assert.equal((await req('/api/admin/transcripts/1/status', { status: 'hidden' })).status, 200);
+  assert.deepEqual((await req('/api/public/battles/1/transcript')).body.lines, []);
+  assert.equal((await req('/api/public/lines?q=pusong')).body.items.length, 0);
+});
+
+test('stops politely when Gemini’s free limit is used up', { skip }, async () => {
+  await db.query(`INSERT INTO videos (youtube_video_id, title, duration_seconds, parse_status) VALUES ('quota000001', 'q', 600, 'approved')`);
+  await db.query(`INSERT INTO battles (title, video_id) VALUES ('q', 5)`);
+  await db.query(`INSERT INTO battle_participants VALUES (5, 1, 1), (5, 2, 2)`);
+  const r = await t.transcribeBattles();
+  assert.match(r.stopped, /limit/);
+  assert.equal((await db.query('SELECT 1 FROM transcripts WHERE battle_id = 5')).rowCount, 0, 'tried again later');
+});

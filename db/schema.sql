@@ -329,3 +329,25 @@ CREATE TABLE IF NOT EXISTS api_usage (
   units  INT NOT NULL DEFAULT 0,
   PRIMARY KEY (day, kind)
 );
+
+-- AI transcripts. 'draft' is public; 'held' failed the automatic checks; 'hidden' was taken down by the admin.
+CREATE TABLE IF NOT EXISTS transcripts (
+  battle_id   INT PRIMARY KEY REFERENCES battles(id) ON DELETE CASCADE,
+  status      TEXT NOT NULL CHECK (status IN ('draft', 'held', 'hidden')),
+  model       TEXT,
+  agreement   REAL,          -- share of words that matched when a part was transcribed a second time
+  error       TEXT,          -- why it was held
+  attempts    INT NOT NULL DEFAULT 1,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS transcript_lines (
+  id             SERIAL PRIMARY KEY,
+  battle_id      INT NOT NULL REFERENCES transcripts(battle_id) ON DELETE CASCADE,
+  position       INT NOT NULL,
+  round          SMALLINT NOT NULL,
+  side           SMALLINT,   -- NULL = host or crowd
+  start_seconds  INT NOT NULL,
+  text           TEXT NOT NULL,
+  original_text  TEXT,       -- the AI's version, kept when a fix is applied
+  UNIQUE (battle_id, position)
+);

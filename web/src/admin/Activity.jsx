@@ -17,6 +17,8 @@ function describe(a) {
     case 'edit_tournament': return `Edited the ${after.name} ${after.year} bracket (${after.matches} matches)`;
     case 'delete_tournament': return `Deleted ${before.name} ${before.year}`;
     case 'merge': return `Merged ${before.merged?.display_name} into ${after.kept} (${after.battles_moved} battles)`;
+    case 'hide_transcript': return 'Hid a transcript';
+    case 'show_transcript': return 'Published a transcript';
     default: return a.action;
   }
 }
