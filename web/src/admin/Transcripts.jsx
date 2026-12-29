@@ -20,7 +20,7 @@ export default function Transcripts({ onAuthError }) {
   return (
     <section>
       <h2>Transcripts</h2>
-      <p className="hint">Written and checked automatically every two hours. Nothing here needs you; hide one if someone asks for it to come down.</p>
+      <p className="hint">Written and checked automatically through the day. Nothing here needs you; hide one if someone asks for it to come down.</p>
       {error && <p className="notice error">{error}</p>}
       {data && <p>{data.published} published, {data.held} held back, {data.waiting} battles waiting.</p>}
       {data?.items.length > 0 && (

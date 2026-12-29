@@ -164,7 +164,7 @@ function Item({ sub, leagues, onDone, onError }) {
           <p><a href={`/battles/${p.battle_id}`} target="_blank" rel="noreferrer">{sub.battle_title}</a></p>
           <p className="muted">Now: {p.old_text}</p>
           {pending ? <label>Should be <input value={edits.line_text} onChange={set('line_text')} /></label> : <p>{p.text}</p>}
-          {pending && <p className="muted">{p.checked ? `The second listen couldn't settle this one (${p.checked}).` : 'Will be checked against the video automatically within two hours.'}</p>}
+          {pending && <p className="muted">{p.checked ? `The second listen couldn't settle this one (${p.checked}).` : 'Will be checked against the video automatically, usually within a day.'}</p>}
         </div>
       )}
 

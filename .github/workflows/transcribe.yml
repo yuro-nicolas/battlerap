@@ -2,7 +2,9 @@ name: Write transcripts
 
 on:
   schedule:
-    - cron: '47 */2 * * *' # every two hours, at minute 47
+    # Hourly, but GitHub often skips or delays these. So one run works for up to four hours,
+    # which is enough for a day's worth; a run with nothing left to do ends in seconds.
+    - cron: '47 * * * *'
   workflow_dispatch: {} # lets you run it by hand from the Actions tab
 
 concurrency:
@@ -12,10 +14,11 @@ concurrency:
 jobs:
   transcribe:
     runs-on: ubuntu-latest
-    timeout-minutes: 110 # a battle can take over half an hour when Gemini is overloaded
+    timeout-minutes: 330 # four hours, plus time to finish a battle when Gemini is slow
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      TRANSCRIBE_RUN_MINUTES: 240
     steps:
       - name: Check secrets
         id: secrets
