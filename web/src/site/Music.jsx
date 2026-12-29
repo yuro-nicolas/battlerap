@@ -7,6 +7,8 @@ const KIND = { crew: 'Crew', group: 'Group', label: 'Label' };
 const RKIND = { album: 'Album', ep: 'EP', single: 'Single', mixtape: 'Mixtape' };
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
 
+const mainArtist = (r) => r.artist.split(/\s*(?:&|,|feat)/i)[0].toLowerCase();
+
 export function ReleaseCard({ release, showArtist = true, showDate = false }) {
   const [broken, setBroken] = useState(false);
   return (
@@ -60,7 +62,9 @@ export default function Music() {
   };
   // The last six months, newest first. Featured on their own above everything else.
   const since = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
-  const fresh = (all?.releases || []).filter((r) => r.release_date >= since).sort((a, b) => b.release_date.localeCompare(a.release_date)).slice(0, 24);
+  const fresh = (all?.releases || []).filter((r) => r.release_date >= since).sort((a, b) => b.release_date.localeCompare(a.release_date))
+    // Two per artist, so one busy artist doesn't fill the row.
+    .filter((r, i, list) => list.slice(0, i).filter((x) => mainArtist(x) === mainArtist(r)).length < 2).slice(0, 24);
   const [shown, setShown] = useState(60);
   const PLURAL = { crew: 'Crews', group: 'Groups', label: 'Labels', album: 'Albums', ep: 'EPs', single: 'Singles', mixtape: 'Mixtapes' };
   return (
