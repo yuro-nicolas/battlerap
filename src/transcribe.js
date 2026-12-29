@@ -150,15 +150,24 @@ async function read(battle, start, end, glossary, previous) {
 }
 
 /** Transcribes one battle and checks it. Nothing is saved here. */
-export async function transcribe(battle, glossary = []) {
-  const lines = [];
-  for (let s = 0; s < battle.duration; s += CHUNK) {
-    // A leftover of a few seconds is read together with the clip before it.
-    const end = battle.duration - s < CHUNK + 60 ? battle.duration : s + CHUNK;
-    lines.push(...await read(battle, s, end, glossary, lines));
-    if (end === battle.duration) break;
+export async function transcribe(battle, glossary = [], log = () => {}) {
+  let lines;
+  let found;
+  // Long parts save requests, but sometimes Gemini skips ahead in them. Then it's done again in shorter ones.
+  for (const size of [CHUNK, CHUNK / 2, CHUNK / 4]) {
+    lines = [];
+    for (let s = 0; s < battle.duration; s += size) {
+      // A leftover of a few seconds is read together with the clip before it.
+      const end = battle.duration - s < size + 60 ? battle.duration : s + size;
+      lines.push(...await read(battle, s, end, glossary, lines));
+      if (end === battle.duration) break;
+    }
+    found = problems(lines, battle);
+    if (!found.length) break;
+    const minutes = new Set(lines.map((l) => Math.floor(l.start_seconds / 60))).size;
+    log(`  in ${size / 60}-minute parts: ${lines.length} lines in ${minutes} of ${Math.ceil(battle.duration / 60)} minutes, ${battle.sides.map((x) => `${x.names} ${lines.filter((l) => l.side === x.side).length}`).join(', ')} (${geminiModel()}): ${found.join('; ')}`);
+    if (battle.duration <= size / 2) break; // shorter parts would be the same single part
   }
-  const found = problems(lines, battle);
   // Listen to a part from the middle again, on its own. Two very different answers mean it was guessing.
   let agreement = null;
   if (!found.length) {
@@ -285,7 +294,7 @@ export async function transcribeBattles({ until = Infinity, limit = 50, only = n
     if (!battle) { out.stopped = only ? 'that battle already has a transcript, can’t be transcribed, or doesn’t fit in today’s budget' : 'nothing left to do within today’s budget'; break; }
     let result;
     try {
-      result = await transcribe(battle, glossary);
+      result = await transcribe(battle, glossary, log);
       failuresInARow = 0;
     } catch (err) {
       if (err.quota) { out.stopped = `Gemini is busy or its limit is used up; the next run continues. ${err.message}`; break; }

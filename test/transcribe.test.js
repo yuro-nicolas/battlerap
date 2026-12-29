@@ -45,6 +45,7 @@ before(async () => {
     if (id === 'blocked0001') return reply({}, 'RECITATION');
     if (prompt.startsWith('Listen')) return reply({ answer: /ONE: .*pusong/.test(prompt) ? 'ONE' : /TWO: .*pusong/.test(prompt) ? 'TWO' : 'UNSURE' });
     const lines = [];
+    if (id === 'skipping001' && end - start > 700) return reply({ lines: [{ time: '00:05', round: 1, speaker: 'A', text: 'una' }] });
     for (let s = Math.ceil(start / 5) * 5; s < end; s += 5) {
       const at = id === 'relative001' ? s - start : s; // some answers count from the clip's start
       const text = id === 'guessing001' ? `hula ${calls.length} ${calls.length * s} ${Math.sin(s * calls.length)}` : TEXT(s);
@@ -180,4 +181,12 @@ test('a part that is too long for one answer is read in halves', { skip }, async
   const r = await t.transcribe({ video: 'toolong0001', duration: 1500, sides: [{ side: 1, names: 'A' }, { side: 2, names: 'B' }] });
   assert.deepEqual(r.lines.map((l) => l.start_seconds), Array.from({ length: 300 }, (_, i) => i * 5));
   assert.deepEqual(r.problems, []);
+});
+
+test('a battle Gemini skipped through is done again in shorter parts', { skip }, async () => {
+  const log = [];
+  const r = await t.transcribe({ video: 'skipping001', duration: 1500, sides: [{ side: 1, names: 'A' }, { side: 2, names: 'B' }] }, [], (l) => log.push(l));
+  assert.equal(r.lines.length, 300);
+  assert.deepEqual(r.problems, []);
+  assert.match(log[0], /in 20-minute parts: 61 lines in 6 of 25 minutes/);
 });
