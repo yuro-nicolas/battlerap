@@ -195,7 +195,7 @@ const COVER = `coalesce(
   (SELECT 'https://i.ytimg.com/vi/' || t.youtube_id || '/hqdefault.jpg' FROM tracks t WHERE t.release_id = r.id AND t.youtube_id IS NOT NULL ORDER BY t.position LIMIT 1),
   CASE WHEN r.youtube_url IS NOT NULL THEN NULL END
 ) AS cover`;
-const RELEASE_CARD = `r.id, r.slug, r.title, r.kind, r.year, r.artist, r.spotify_url, ${COVER},
+const RELEASE_CARD = `r.id, r.slug, r.title, r.kind, r.year, r.release_date::text AS release_date, r.artist, r.spotify_url, ${COVER},
   (SELECT count(*)::int FROM tracks t WHERE t.release_id = r.id) AS track_count,
   (SELECT count(*)::int FROM tracks t WHERE t.release_id = r.id AND (t.spotify_url IS NOT NULL OR t.youtube_id IS NOT NULL)) AS playable`;
 const CREW_IMAGE = `CASE WHEN c.image_version > 0 THEN '/media/crews/' || c.slug || '?v=' || c.image_version END AS image_url`;
@@ -226,9 +226,9 @@ export function musicRouter() {
                     (SELECT count(*)::int FROM crew_members m WHERE m.crew_id = c.id) AS members,
                     (SELECT array_agg(m.name ORDER BY m.position) FROM (SELECT name, position FROM crew_members WHERE crew_id = c.id ORDER BY position LIMIT 4) m) AS some_members
              FROM crews c ORDER BY c.name`),
-      query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.id DESC LIMIT 500`),
+      query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.release_date DESC NULLS LAST, r.id DESC LIMIT 5000`),
     ]);
-    res.json({ crews: crews.rows, releases: releases.rows, rivals: await rivalsOnRecord() });
+    res.json({ crews: crews.rows, releases: releases.rows });
   });
 
   r.get('/crews/:slug', async (req, res) => {
@@ -244,9 +244,9 @@ export function musicRouter() {
       `SELECT a.normalized_alias FROM emcee_aliases a JOIN emcees e ON e.id = a.emcee_id WHERE e.slug = ANY($1)`, [linkedSlugs])).rows.map((x) => x.normalized_alias) : [];
     const keys = [...new Set([...memberKeys, ...aliasKeys])];
     const [own, fromMembers] = await Promise.all([
-      query(`SELECT ${RELEASE_CARD} FROM releases r WHERE $1 = ANY(r.artist_keys) ORDER BY r.year DESC NULLS LAST, r.id DESC`, [crewKey]),
+      query(`SELECT ${RELEASE_CARD} FROM releases r WHERE $1 = ANY(r.artist_keys) ORDER BY r.year DESC NULLS LAST, r.release_date DESC NULLS LAST, r.id DESC`, [crewKey]),
       keys.length ? query(`SELECT ${RELEASE_CARD} FROM releases r WHERE r.artist_keys && $1 AND NOT ($2 = ANY(r.artist_keys))
-                           ORDER BY r.year DESC NULLS LAST, r.id DESC LIMIT 40`, [keys, crewKey]) : { rows: [] },
+                           ORDER BY r.year DESC NULLS LAST, r.release_date DESC NULLS LAST, r.id DESC LIMIT 40`, [keys, crewKey]) : { rows: [] },
     ]);
     // Battles stats for linked members, for the member cards.
     const stats = linkedSlugs.length ? (await query(
@@ -267,11 +267,11 @@ export function musicRouter() {
   });
 
   r.get('/releases/:slug', async (req, res) => {
-    const { rows: [rel] } = await query(`SELECT r.*, ${COVER} FROM releases r WHERE r.slug = $1`, [req.params.slug]);
+    const { rows: [rel] } = await query(`SELECT r.*, r.release_date::text AS release_date, ${COVER} FROM releases r WHERE r.slug = $1`, [req.params.slug]);
     if (!rel) throw new HttpError(404, 'Release not found');
     const { rows: tracks } = await query('SELECT position, title, artist, spotify_url, youtube_id, producer FROM tracks WHERE release_id = $1 ORDER BY position', [rel.id]);
     const link = await linker([...splitCredits(rel.artist), ...tracks.flatMap((t) => [...splitCredits(t.artist), ...splitCredits(t.producer)])]);
-    const { id, artist_keys: _k, cover_version: _v, cover_url: _c, ...rest } = rel;
+    const { id, artist_keys: _k, cover_version: _v, cover_url: _c, auto_source: _a, ...rest } = rel;
     // More from the same main artist.
     const more = (await query(
       `SELECT ${RELEASE_CARD} FROM releases r WHERE r.artist_keys && $1 AND r.id <> $2 ORDER BY r.year DESC NULLS LAST LIMIT 12`,
@@ -331,41 +331,13 @@ export async function onRecordTogether(aId, bId) {
   return rows.map(({ track_id: _t, ...r }) => r);
 }
 
-/** Pairs who battled each other and are also on a track together. */
-export async function rivalsOnRecord(limit = 12) {
-  const { rows } = await query(
-    `WITH c AS (${TRACK_CREDITS}),
-     pairs AS (
-       SELECT x.emcee_id AS a, y.emcee_id AS b, count(DISTINCT x.track_id)::int AS tracks, max(x.year) AS track_year,
-              (array_agg(x.release_slug ORDER BY x.year DESC NULLS LAST))[1] AS release_slug,
-              (array_agg(x.title ORDER BY x.year DESC NULLS LAST))[1] AS track_title
-       FROM c x JOIN c y ON y.track_id = x.track_id AND x.emcee_id < y.emcee_id
-       GROUP BY 1, 2
-     ),
-     battled AS (
-       SELECT pr.a, pr.b, count(DISTINCT bt.id)::int AS battles, min(extract(year FROM bt.battle_date))::int AS battle_year
-       FROM pairs pr
-       JOIN battle_participants p1 ON p1.emcee_id = pr.a
-       JOIN battle_participants p2 ON p2.battle_id = p1.battle_id AND p2.emcee_id = pr.b AND p2.side <> p1.side
-       JOIN battles bt ON bt.id = p1.battle_id AND bt.status = 'published'
-       GROUP BY 1, 2
-     )
-     SELECT ea.slug AS a_slug, ea.display_name AS a_name, ${PHOTO('ea')} AS a_photo,
-            eb.slug AS b_slug, eb.display_name AS b_name, ${PHOTO('eb')} AS b_photo,
-            pairs.tracks, pairs.track_year, pairs.track_title, pairs.release_slug, battled.battles, battled.battle_year
-     FROM pairs JOIN battled USING (a, b)
-     JOIN emcees ea ON ea.id = pairs.a JOIN emcees eb ON eb.id = pairs.b
-     ORDER BY battled.battles + pairs.tracks DESC, pairs.track_year DESC NULLS LAST LIMIT $1`, [limit]);
-  return rows;
-}
-
 /** Music for an emcee's profile: their releases and tracks they're featured on. */
 export async function musicForEmcee(emceeId) {
   const { rows } = await query('SELECT normalized_alias FROM emcee_aliases WHERE emcee_id = $1', [emceeId]);
   const keys = rows.map((x) => x.normalized_alias);
   if (!keys.length) return { releases: [], features: [], crews: [], worked_with: [] };
   const [releases, features, crews] = await Promise.all([
-    query(`SELECT ${RELEASE_CARD} FROM releases r WHERE r.artist_keys && $1 ORDER BY r.year DESC NULLS LAST, r.id DESC`, [keys]),
+    query(`SELECT ${RELEASE_CARD} FROM releases r WHERE r.artist_keys && $1 ORDER BY r.year DESC NULLS LAST, r.release_date DESC NULLS LAST, r.id DESC`, [keys]),
     query(`SELECT t.title, t.position, t.spotify_url, t.youtube_id, t.artist, r.slug AS release_slug, r.title AS release_title, r.artist AS release_artist, r.year, ${COVER}
            FROM tracks t JOIN releases r ON r.id = t.release_id
            WHERE t.artist_keys && $1 AND NOT (r.artist_keys && $1)
@@ -409,7 +381,7 @@ export function musicAdminRouter() {
   });
 
   r.get('/releases', async (req, res) => {
-    const { rows } = await query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.id DESC`);
+    const { rows } = await query(`SELECT ${RELEASE_CARD} FROM releases r ORDER BY r.year DESC NULLS LAST, r.release_date DESC NULLS LAST, r.id DESC`);
     res.json(rows);
   });
   r.get('/releases/:id', async (req, res) => {

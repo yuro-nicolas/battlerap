@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 
 const DB = process.env.TEST_DATABASE_URL;
 const skip = !DB && 'set TEST_DATABASE_URL to run';
-let server, base, db, fake, facts, disc;
+let server, base, db, fake, facts, disc, appleMusic;
 const asked = [];
 const get = async (path) => { const r = await fetch(base + path); return r.json(); };
 const del = (path) => fetch(base + path, { method: 'DELETE' });
@@ -24,6 +24,8 @@ const VIDEOS = {
   label000002: { title: 'Bato vs Alon (Official Video)', channelId: LABEL, channelTitle: 'Uprising', description: 'x' },
   label000003: { title: 'Somebody - Something (Official Audio)', channelId: LABEL, channelTitle: 'Uprising', description: 'x' },
 };
+const album = (collectionId, collectionName, date, artistId = 55, artistName = 'Alon') => ({ wrapperType: 'collection', collectionType: 'Album', collectionId, collectionName, artistId, artistName, releaseDate: `${date}T08:00:00Z`, trackCount: 2, primaryGenreName: 'Hip-Hop/Rap', collectionViewUrl: `https://music.apple.com/ph/album/x/${collectionId}?uo=4`, artworkUrl100: 'https://is1-ssl.mzstatic.com/a/100x100bb.jpg' });
+let apple = [album(1, 'Bagyo', '2026-12-01'), album(4, 'Bagyo', '2026-12-01'), album(5, 'Dagat - EP', '2020-05-03'), album(6, 'Bukas Pa', '2099-01-01')];
 const uploads = { [`UU${CH.slice(2)}`]: ['song0000003', 'song0000002', 'song0000001'], [`UU${LABEL.slice(2)}`]: ['label000003', 'label000002', 'label000001'] };
 
 function gemini(prompt, hasVideo) {
@@ -36,7 +38,8 @@ function gemini(prompt, hasVideo) {
   if (hasVideo && prompt.startsWith('This is the end')) return prompt.includes('Dagul') ? { winner: 'NONE', votes: '' } : { winner: 'TWO', votes: '3-2' };
   if (prompt.startsWith('Summarize')) return { summary: 'Both emcees trade punchlines in Tagalog, one leaning on wordplay and the other on personal jokes.' };
   if (prompt.startsWith('These are lines')) return { real: [...prompt.matchAll(/^(\d+)\. .*\/ "[^"]*(?:sabi ni Batas|Uprising|Kalaliman)[^"]*"$/gm)].map((m) => Number(m[1])) };
-  if (prompt.startsWith('Each item')) return { items: [...prompt.matchAll(/^#(\d+)/gm)].map((m) => ({ n: Number(m[1]), event: 'Ahon 15', date: '2024-12-14', venue: 'Invented Hall', city: 'San Juan' })) };
+  if (prompt.startsWith('Each item is a rap battle video')) return { items: [...prompt.matchAll(/^#(\d+)/gm)].map((m) => ({ n: Number(m[1]), event: 'Ahon 15', date: '2024-12-14', venue: 'Invented Hall', city: 'San Juan' })) };
+  if (prompt.startsWith('Each item is a rapper')) return { items: [...prompt.matchAll(/^(\d+)\. (.*)$/gm)].map((m) => ({ n: Number(m[1]), answer: /Bagyo/.test(m[2]) ? 'YES' : 'NO' })) };
   if (prompt.includes('with the same name')) return { answer: prompt.includes('Night Drive') ? 'NO' : 'YES' };
   throw new Error(`Unexpected prompt: ${prompt.slice(0, 60)}`);
 }
@@ -59,6 +62,9 @@ before(async () => {
     if (url.pathname === '/yt/playlistItems') return json({ items: (uploads[p.get('playlistId')] ?? []).map((videoId) => ({ contentDetails: { videoId } })) });
     if (url.pathname === '/yt/channels') return json({ items: [{ id: LABEL, snippet: { title: 'Uprising' }, contentDetails: { relatedPlaylists: { uploads: `UU${LABEL.slice(2)}` } } }] });
     if (url.pathname === '/yt/videos') return json({ items: p.get('id').split(',').filter((x) => VIDEOS[x]).map((x) => ({ id: x, snippet: { ...VIDEOS[x], publishedAt: '2024-01-01T00:00:00Z' }, contentDetails: { duration: 'PT3M20S' } })) });
+    if (url.pathname === '/apple/search') return json({ results: p.get('term') === 'Alon' ? [album(1, 'Bagyo', '2026-12-01'), album(2, 'Jazz Nights', '2020-01-01', 77), album(3, 'Other', '2020-01-01', 78, 'Alonzo')] : [] });
+    if (url.pathname === '/apple/lookup' && p.get('entity') === 'album') return json({ results: [{ wrapperType: 'artist', artistId: 55 }, ...apple] });
+    if (url.pathname === '/apple/lookup') return json({ results: [{ wrapperType: 'collection' }, ...['Dalawa', 'Unang Kanta'].map((trackName, i) => ({ wrapperType: 'track', kind: 'song', trackName, discNumber: 1, trackNumber: 2 - i, artistName: i ? 'Alon' : 'Alon & Bato', trackTimeMillis: 200000 }))] });
     if (url.pathname === '/mb/artist') {
       const q = p.get('query');
       return json({ artists: q === 'Bato' ? [
@@ -73,7 +79,7 @@ before(async () => {
   }).listen(0);
   await new Promise((r) => fake.once('listening', r));
   const at = `http://127.0.0.1:${fake.address().port}`;
-  Object.assign(process.env, { GEMINI_API_BASE: at, YOUTUBE_API_BASE: `${at}/yt`, MUSICBRAINZ_BASE: `${at}/mb`, COVERART_BASE: at });
+  Object.assign(process.env, { GEMINI_API_BASE: at, YOUTUBE_API_BASE: `${at}/yt`, MUSICBRAINZ_BASE: `${at}/mb`, COVERART_BASE: at, APPLE_BASE: `${at}/apple`, APPLE_WAIT_MS: '0' });
 
   db = await import('../src/db.js');
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
@@ -100,6 +106,7 @@ before(async () => {
   await say(2, [[1, 1, 'buong Uprising nasa likod ko'], [99, null, 'ang panalo']]);
   facts = await import('../src/facts.js');
   disc = await import('../src/discography.js');
+  appleMusic = await import('../src/applemusic.js');
   const { createApp } = await import('../server/app.js');
   server = createApp().listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -163,6 +170,21 @@ test('discographies: right artist only, albums grouped, nothing doubled', { skip
   await db.query('UPDATE emcees SET yt_music_checked_at = NULL, mb_checked_at = NULL');
   assert.equal((await disc.fromYouTube()).releases, 0);
   assert.equal((await disc.fromMusicBrainz()).imported, 0);
+});
+
+test('Apple catalog: right artist, exact dates, YouTube tracklists completed, new albums daily', { skip }, async () => {
+  assert.deepEqual(await appleMusic.findArtists(), { checked: 4, found: 1 });
+  assert.deepEqual(await appleMusic.newReleases(), { artists: 1, added: 1, updated: 1 }, 'one new, one completed; duplicates and unreleased albums skipped');
+  const b = await get('/api/public/releases/alon-bagyo');
+  assert.deepEqual([b.release_date, b.kind, b.apple_url, b.cover], ['2026-12-01', 'album', 'https://music.apple.com/ph/album/x/1', 'https://is1-ssl.mzstatic.com/a/600x600bb.jpg']);
+  assert.deepEqual(b.tracks.map((x) => x.title), ['Unang Kanta', 'Dalawa']);
+  const d = await get('/api/public/releases/alon-dagat');
+  assert.deepEqual([d.kind, d.release_date, d.tracks[0].youtube_id, d.tracks[0].producers[0].name], ['ep', '2020-05-03', 'song0000001', 'Kidlat'], 'keeps videos and producers');
+  assert.equal((await appleMusic.newReleases()).artists, 0, 'once a day');
+  apple = [album(9, 'Pinakabago', '2026-12-28'), ...apple];
+  await db.query(`UPDATE apple_artists SET listed_at = now() - interval '1 day'`);
+  assert.equal((await appleMusic.newReleases()).added, 1);
+  assert.equal((await get('/api/public/music')).releases[0].title, 'Pinakabago');
 });
 
 test('new music from a crew’s linked channel', { skip }, async () => {

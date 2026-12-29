@@ -117,7 +117,7 @@ export async function matchTracks({ limit = 10, releaseId = null, force = false,
     ? `WHERE t.youtube_id IS NULL AND t.release_id = $1 ${force ? '' : "AND (t.youtube_checked_at IS NULL OR t.youtube_checked_at < now() - interval '1 day')"}`
     : `WHERE t.youtube_id IS NULL AND (t.youtube_checked_at IS NULL OR t.youtube_checked_at < now() - interval '30 days')`;
   const { rows: tracks } = await query(
-    `${TRACK_SQL} ${where} ORDER BY t.youtube_checked_at NULLS FIRST, t.release_id, t.position LIMIT ${Number(limit) | 0}`,
+    `${TRACK_SQL} ${where} ORDER BY t.youtube_checked_at NULLS FIRST, r.release_date DESC NULLS LAST, t.release_id, t.position LIMIT ${Number(limit) | 0}`,
     releaseId ? [releaseId] : []);
   for (const t of tracks) {
     const left = dailyBudget() - await unitsUsedToday();

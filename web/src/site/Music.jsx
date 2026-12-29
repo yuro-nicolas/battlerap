@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Chips, ClearFilters, FilterGroup, MultiSelect, Status, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
+import { Chips, ClearFilters, FilterGroup, MultiSelect, Rail, Status, fmtDate, useApi, useFilters, useTitle, yearOptions } from './shared.jsx';
 import { PlayRelease } from './player.jsx';
 
 const KIND = { crew: 'Crew', group: 'Group', label: 'Label' };
 const RKIND = { album: 'Album', ep: 'EP', single: 'Single', mixtape: 'Mixtape' };
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
 
-export function ReleaseCard({ release, showArtist = true }) {
+export function ReleaseCard({ release, showArtist = true, showDate = false }) {
   const [broken, setBroken] = useState(false);
   return (
     <Link to={`/releases/${release.slug}`} className="rcard">
@@ -18,7 +18,7 @@ export function ReleaseCard({ release, showArtist = true }) {
       <span className="rcard-title">{release.title}</span>
       <span className="card-meta">
         {showArtist && <span>{release.artist}</span>}
-        <span>{[RKIND[release.kind], release.year].filter(Boolean).join(', ')}</span>
+        <span>{[RKIND[release.kind], showDate ? fmtDate(release.release_date) : release.year].filter(Boolean).join(', ')}</span>
       </span>
     </Link>
   );
@@ -58,6 +58,10 @@ export default function Music() {
     crews: all.crews.filter((c) => !crewKinds.length || crewKinds.includes(c.kind)),
     releases: all.releases.filter((r) => (!types.length || types.includes(r.kind)) && (!yearsOn.length || yearsOn.includes(String(r.year)))),
   };
+  // The last six months, newest first. Featured on their own above everything else.
+  const since = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
+  const fresh = (all?.releases || []).filter((r) => r.release_date >= since).sort((a, b) => b.release_date.localeCompare(a.release_date)).slice(0, 24);
+  const [shown, setShown] = useState(60);
   const PLURAL = { crew: 'Crews', group: 'Groups', label: 'Labels', album: 'Albums', ep: 'EPs', single: 'Singles', mixtape: 'Mixtapes' };
   return (
     <div className="stack narrow-top">
@@ -67,6 +71,11 @@ export default function Music() {
       </header>
       {!d ? <Status state={state} /> : (
         <>
+          {fresh.length > 0 && (
+            <Rail title="New releases">
+              {fresh.map((r) => <ReleaseCard key={r.slug} release={r} showDate />)}
+            </Rail>
+          )}
           <section>
             <h2 className="section-title">Crews and labels</h2>
             {kindsHere.length > 1 && (
@@ -81,29 +90,8 @@ export default function Music() {
               <div className="crew-grid">{d.crews.map((c) => <CrewCard key={c.slug} crew={c} />)}</div>
             )}
           </section>
-          {d.rivals?.length > 0 && (
-            <section>
-              <h2 className="section-title">Rivals on record</h2>
-              <p className="count-line">Emcees who faced each other in battle and share a track.</p>
-              <div className="rivals">
-                {d.rivals.map((r) => (
-                  <Link key={`${r.a_slug}-${r.b_slug}`} to={`/compare?a=${r.a_slug}&b=${r.b_slug}`} className="rival-card">
-                    <span className="rival-faces">
-                      <span className="rf a">{r.a_photo ? <img src={r.a_photo} alt="" loading="lazy" /> : r.a_name[0]}</span>
-                      <span className="rf b">{r.b_photo ? <img src={r.b_photo} alt="" loading="lazy" /> : r.b_name[0]}</span>
-                    </span>
-                    <span className="rival-names"><span className="a">{r.a_name}</span> <span className="vs">&amp;</span> <span className="b">{r.b_name}</span></span>
-                    <span className="rival-story">
-                      Battled{r.battle_year ? ` in ${r.battle_year}` : ''}{r.battles > 1 ? ` (${r.battles} times)` : ''}.
-                      {' '}On “{r.track_title}”{r.track_year ? ` in ${r.track_year}` : ''}{r.tracks > 1 ? ` and ${r.tracks - 1} more` : ''}.
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
           <section>
-            <h2 className="section-title">Releases</h2>
+            <h2 className="section-title">All releases</h2>
             {all.releases.length > 1 && (
               <div className="filterbar section-filters">
                 {typesHere.length > 1 && (
@@ -122,8 +110,9 @@ export default function Music() {
               </div>
             )}
             {d.releases.length === 0 ? <p className="status">{types.length || yearsOn.length ? 'No releases match. Try other types or years.' : 'None yet.'}</p> : (
-              <div className="release-grid">{d.releases.map((r) => <ReleaseCard key={r.slug} release={r} />)}</div>
+              <div className="release-grid">{d.releases.slice(0, shown).map((r) => <ReleaseCard key={r.slug} release={r} />)}</div>
             )}
+            {d.releases.length > shown && <button type="button" className="btn ghost more-releases" onClick={() => setShown(shown + 60)}>Show more</button>}
           </section>
           <p className="status">Know a crew or a record that should be here? <Link className="inline-link" to="/submit?type=music">Suggest it</Link>.</p>
         </>

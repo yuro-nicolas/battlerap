@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { Rail, Status, useApi, useTitle } from './shared.jsx';
+import { Rail, Status, fmtDate, useApi, useTitle } from './shared.jsx';
 import { BackLink } from './Tournament.jsx';
 import { Mentions } from './Mentions.jsx';
 import { ReleaseCard } from './Music.jsx';
@@ -35,7 +35,7 @@ export default function Release() {
           {r.cover ? <img className="release-cover" src={r.cover} alt={`Cover of ${r.title}`} /> : <div className="release-cover blank">{r.title}</div>}
         </div>
         <div className="release-main">
-          <p className="crew-kind">{[RKIND[r.kind], r.year].filter(Boolean).join(', ')}</p>
+          <p className="crew-kind">{[RKIND[r.kind], r.release_date ? fmtDate(r.release_date) : r.year].filter(Boolean).join(', ')}</p>
           <h1 className="page-title">{r.title}</h1>
           <p className="release-by">by <Credits list={r.artists} /></p>
           <div className="crew-actions">
@@ -46,6 +46,7 @@ export default function Release() {
               </button>
             )}
             {r.spotify_url && <a className="btn ghost small" href={r.spotify_url} target="_blank" rel="noreferrer">Open in Spotify</a>}
+            {r.apple_url && <a className="btn ghost small" href={r.apple_url} target="_blank" rel="noreferrer">Listen on Apple Music</a>}
             {r.youtube_url && <a className="btn ghost small" href={r.youtube_url} target="_blank" rel="noreferrer">Open on YouTube</a>}
           </div>
           {r.notes && <div className="profile-bio">{r.notes.split(/\n\s*\n/).map((x, i) => <p key={i}>{x}</p>)}</div>}

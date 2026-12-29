@@ -392,3 +392,17 @@ CREATE TABLE IF NOT EXISTS music_channels (
   listed_at    TIMESTAMPTZ,          -- when its uploads were last read
   checked_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Release dates and Apple Music links, read daily from Apple's public catalog.
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS release_date DATE;
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS apple_url TEXT;
+ALTER TABLE emcees ADD COLUMN IF NOT EXISTS apple_checked_at TIMESTAMPTZ;
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS apple_checked_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS apple_artists (
+  artist_id   BIGINT NOT NULL,
+  owner_kind  TEXT NOT NULL CHECK (owner_kind IN ('emcee', 'crew')),
+  owner_id    INT NOT NULL,
+  verdict     TEXT NOT NULL CHECK (verdict IN ('yes', 'no', 'unsure')),
+  listed_at   TIMESTAMPTZ,
+  PRIMARY KEY (artist_id, owner_kind, owner_id)
+);

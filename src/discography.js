@@ -43,6 +43,7 @@ export function parseTopic(v) {
   return {
     videoId: v.youtubeVideoId, channelId: v.channelId, channelTitle: v.channelTitle ?? '', seconds: v.durationSeconds,
     title, artists, album, producer: [...new Set(producers)].join(', ').slice(0, 200) || null,
+    date: /^Released on:\s*(\d{4}-\d{2}-\d{2})/m.exec(text)?.[1] ?? null,
     year: Number(/^Released on:\s*(\d{4})/m.exec(text)?.[1]) || Number(/^℗\s*(\d{4})/m.exec(text)?.[1]) || null,
     label: /^℗\s*(.+)$/m.exec(text)?.[1] ?? null,
   };
@@ -79,7 +80,7 @@ export function parseOfficial(v, known) {
 // ---- Saving ----
 
 const credit = ([first, ...rest]) => (rest.length ? `${first} feat. ${rest.join(' & ')}` : first);
-const auditDeleted = async (title, artist) => (await query(
+export const auditDeleted = async (title, artist) => (await query(
   `SELECT 1 FROM audit_log WHERE action = 'delete_release' AND lower(after_json->>'title') = lower($1) AND lower(after_json->>'artist') = lower($2)`, [title, artist])).rowCount > 0;
 
 /**
@@ -144,7 +145,7 @@ export async function saveSongs(songs, keys, { source = 'youtube', log = () => {
         title, artist, year: list.map((s) => s.year).find((y) => y >= 1970) ?? null,
         kind: list.length > 6 ? 'album' : list.length > 1 ? 'ep' : 'single', tracks: list.slice(0, 60).map(track),
       });
-      await c.query('UPDATE releases SET auto_source = $2 WHERE id = $1', [r.id, source]);
+      await c.query('UPDATE releases SET auto_source = $2, release_date = $3 WHERE id = $1', [r.id, source, list.map((s) => s.date).filter(Boolean).sort()[0] ?? null]);
     });
     out.releases += 1;
     out.tracks += list.length;
@@ -158,7 +159,7 @@ export async function saveSongs(songs, keys, { source = 'youtube', log = () => {
 const TABLE = { emcee: 'emcees', crew: 'crews' };
 
 /** Crews first, then emcees by total views, whichever haven't been checked for `days`. */
-async function nextOwners(column, days, limit) {
+export async function nextOwners(column, days, limit) {
   const { rows } = await query(
     `SELECT * FROM (
        SELECT 'crew' AS kind, c.id, c.name, c.links->>'youtube' AS link, ARRAY[regexp_replace(lower(c.name), '[^a-z0-9]', '', 'g')] AS keys, 1e15 AS weight, c.${column} AS checked FROM crews c
@@ -170,7 +171,7 @@ async function nextOwners(column, days, limit) {
      ORDER BY checked IS NOT NULL, weight DESC, id LIMIT $2`, [days, limit]);
   return rows;
 }
-const mark = (o, column) => query(`UPDATE ${TABLE[o.kind]} SET ${column} = now() WHERE id = $1`, [o.id]);
+export const mark = (o, column) => query(`UPDATE ${TABLE[o.kind]} SET ${column} = now() WHERE id = $1`, [o.id]);
 
 const PH = /philippin|filipino|pilipin|pinoy|tagalog|manila|cebu|davao|quezon/i;
 /** The one MusicBrainz artist that is surely this emcee or crew: same name, Philippine, and not another genre. */

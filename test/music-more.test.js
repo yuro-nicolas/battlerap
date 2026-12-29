@@ -116,14 +116,12 @@ test('MusicBrainz: search, list releases, import tracklists with features and co
   assert.equal((await req('POST', '/api/admin/music/mb/import', { group_id: 'not-an-id' })).status, 400);
 });
 
-test('collaborations: worked with, on record together, rivals on record', { skip }, async () => {
+test('collaborations: worked with, on record together', { skip }, async () => {
   const apoc = (await req('GET', '/api/public/emcees/apoc')).body;
   assert.deepEqual(apoc.music.worked_with.map((w) => [w.slug, w.tracks, w.battles, w.first_battle_year]), [['shernan', 2, 1, 2018]]);
   const h2h = (await req('GET', '/api/public/compare?a=apoc&b=shernan')).body;
   assert.deepEqual(h2h.on_record.map((t) => [t.title, t.year]), [['Truce', 2019], ['Truce', 2016]]); // both imported albums have it
   assert.deepEqual((await req('GET', '/api/public/compare?a=apoc&b=lhipkram')).body.on_record, []);
-  const music = (await req('GET', '/api/public/music')).body;
-  assert.deepEqual(music.rivals.map((r) => [r.a_slug, r.b_slug, r.battles, r.track_title]), [['apoc', 'shernan', 1, 'Truce']]);
 });
 
 test('fans can suggest a record or a crew, and accepting adds it', { skip }, async () => {
