@@ -40,9 +40,10 @@ const kindOf = (a) => (/ - Single$/i.test(a.collectionName) ? 'single' : / - EP$
 const isBy = (a, keys) => Boolean(a.artistName) && (keys.includes(normalizeAlias(a.artistName)) || keys.includes(normalizeAlias(splitCredits(a.artistName)[0] ?? '')));
 
 /** Adds an album, or completes the one already here. Returns 'added', 'updated' or null. */
-async function saveAlbum(a, keys) {
+async function saveAlbum(a, keys, songs) {
   const title = a.collectionName.replace(/ - (Single|EP)$/i, '').slice(0, 160);
-  const date = a.releaseDate.slice(0, 10);
+  // Some old records carry a made-up date (1900, 1970).
+  const date = Number(a.releaseDate.slice(0, 4)) >= 1980 ? a.releaseDate.slice(0, 10) : null;
   const url = /^https:\/\/(music|itunes)\.apple\.com\//.test(a.collectionViewUrl ?? '') ? a.collectionViewUrl.split('?')[0] : null;
   const cover = /^https:\/\//.test(a.artworkUrl100 ?? '') ? a.artworkUrl100.replace(/\/100x100(bb)?/, '/600x600$1') : null;
   const { rows } = await query('SELECT id, title, auto_source, release_date, apple_url FROM releases WHERE artist_keys && $1', [keys]);
@@ -53,7 +54,7 @@ async function saveAlbum(a, keys) {
   let tracks = [];
   if (!old || old.auto_source === 'youtube') {
     const kept = old ? (await query('SELECT title, youtube_id, youtube_auto, producer, spotify_url FROM tracks WHERE release_id = $1', [old.id])).rows : [];
-    tracks = (await apple('lookup', { id: a.collectionId, entity: 'song', limit: 200 })).filter((t) => t.wrapperType === 'track' && t.kind === 'song')
+    tracks = songs.filter((t) => t.wrapperType === 'track' && t.kind === 'song' && t.collectionId === a.collectionId)
       .sort((x, y) => (x.discNumber - y.discNumber) || (x.trackNumber - y.trackNumber)).slice(0, 60)
       .map((t) => {
         const had = kept.find((k) => titleKey(k.title) === titleKey(t.trackName));
@@ -68,7 +69,7 @@ async function saveAlbum(a, keys) {
   await tx(async (c) => {
     let id = old?.id;
     if (!old || (tracks.length && old.auto_source === 'youtube')) {
-      ({ id } = await saveRelease(c, id ?? null, { title, artist: a.artistName.slice(0, 200), year: Number(date.slice(0, 4)), kind: kindOf(a), cover_url: cover, tracks }));
+      ({ id } = await saveRelease(c, id ?? null, { title, artist: a.artistName.slice(0, 200), year: date ? Number(date.slice(0, 4)) : null, kind: kindOf(a), cover_url: cover, tracks }));
       await c.query(`UPDATE releases SET auto_source = 'apple' WHERE id = $1`, [id]);
     }
     await c.query('UPDATE releases SET release_date = coalesce(release_date, $2), apple_url = $3, cover_url = coalesce(cover_url, $4) WHERE id = $1', [id, date, url, cover]);
@@ -147,9 +148,15 @@ export async function newReleases({ until = Infinity, log = () => {} } = {}) {
     if (Date.now() >= until) break;
     const found = await apple('lookup', { id: job.who.map((w) => w.id).join(','), entity: 'album', sort: 'recent', limit: job.limit });
     for (const w of job.who) {
-      const albums = albumsOf(found.filter((a) => String(a.artistId) === w.id && isBy(a, w.keys)));
-      for (const a of albums.sort((x, y) => y.releaseDate.localeCompare(x.releaseDate))) {
-        const did = await saveAlbum(a, w.keys);
+      const { rows: have } = await query('SELECT title FROM releases WHERE artist_keys && $1 AND apple_url IS NOT NULL', [w.keys]);
+      const done = new Set(have.map((r) => titleKey(r.title)));
+      const albums = albumsOf(found.filter((a) => String(a.artistId) === w.id && isBy(a, w.keys)))
+        .filter((a) => !done.has(titleKey(a.collectionName))).sort((x, y) => y.releaseDate.localeCompare(x.releaseDate));
+      const songs = [];
+      for (let i = 0; i < albums.length; i += 8) songs.push(...await apple('lookup', { id: albums.slice(i, i + 8).map((a) => a.collectionId).join(','), entity: 'song', limit: 200 }));
+      for (const a of albums) {
+        // One odd record shouldn't stop the rest.
+        const did = await saveAlbum(a, w.keys, songs).catch((err) => { log(`  skipped: ${a.artistName}, ${a.collectionName} (${err.message})`); return null; });
         if (!did) continue;
         out[did] += 1;
         if (did === 'added') log(`  release: ${a.artistName}, ${a.collectionName} (${a.releaseDate.slice(0, 10)}, ${a.trackCount} tracks)`);

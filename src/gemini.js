@@ -6,7 +6,7 @@ const base = () => process.env.GEMINI_API_BASE || 'https://generativelanguage.go
 const listOf = (value, fallback) => (value || fallback).split(',').map((m) => m.trim()).filter(Boolean);
 const models = (video) => (video
   ? listOf(process.env.GEMINI_MODEL, 'gemini-3.8-flash,gemini-3.6-flash,gemini-3-flash-preview')
-  : listOf(process.env.GEMINI_TEXT_MODEL, 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite'));
+  : listOf(process.env.GEMINI_TEXT_MODEL, 'gemini-3.5-flash-lite,gemini-3.1-flash-lite'));
 const usedUp = new Set(); // for this run: out of requests today, or not available to this key
 let lastUsed = null;
 /** The model that did the last listening, stored with each transcript. */

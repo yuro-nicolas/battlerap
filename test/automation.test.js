@@ -25,7 +25,7 @@ const VIDEOS = {
   label000003: { title: 'Somebody - Something (Official Audio)', channelId: LABEL, channelTitle: 'Uprising', description: 'x' },
 };
 const album = (collectionId, collectionName, date, artistId = 55, artistName = 'Alon') => ({ wrapperType: 'collection', collectionType: 'Album', collectionId, collectionName, artistId, artistName, releaseDate: `${date}T08:00:00Z`, trackCount: 2, primaryGenreName: 'Hip-Hop/Rap', collectionViewUrl: `https://music.apple.com/ph/album/x/${collectionId}?uo=4`, artworkUrl100: 'https://is1-ssl.mzstatic.com/a/100x100bb.jpg' });
-let apple = [album(1, 'Bagyo', '2026-12-01'), album(4, 'Bagyo', '2026-12-01'), album(5, 'Dagat - EP', '2020-05-03'), album(6, 'Bukas Pa', '2099-01-01')];
+let apple = [album(1, 'Bagyo', '2026-12-01'), album(4, 'Bagyo', '2026-12-01'), album(5, 'Dagat - EP', '2020-05-03'), album(6, 'Bukas Pa', '2099-01-01'), album(7, 'Luma', '1900-01-01')];
 const uploads = { [`UU${CH.slice(2)}`]: ['song0000003', 'song0000002', 'song0000001'], [`UU${LABEL.slice(2)}`]: ['label000003', 'label000002', 'label000001'] };
 
 function gemini(prompt, hasVideo) {
@@ -64,7 +64,7 @@ before(async () => {
     if (url.pathname === '/yt/videos') return json({ items: p.get('id').split(',').filter((x) => VIDEOS[x]).map((x) => ({ id: x, snippet: { ...VIDEOS[x], publishedAt: '2024-01-01T00:00:00Z' }, contentDetails: { duration: 'PT3M20S' } })) });
     if (url.pathname === '/apple/search') return json({ results: p.get('term') === 'Alon' ? [album(1, 'Bagyo', '2026-12-01'), album(2, 'Jazz Nights', '2020-01-01', 77), album(3, 'Other', '2020-01-01', 78, 'Alonzo')] : [] });
     if (url.pathname === '/apple/lookup' && p.get('entity') === 'album') return json({ results: [{ wrapperType: 'artist', artistId: 55 }, ...apple] });
-    if (url.pathname === '/apple/lookup') return json({ results: [{ wrapperType: 'collection' }, ...['Dalawa', 'Unang Kanta'].map((trackName, i) => ({ wrapperType: 'track', kind: 'song', trackName, discNumber: 1, trackNumber: 2 - i, artistName: i ? 'Alon' : 'Alon & Bato', trackTimeMillis: 200000 }))] });
+    if (url.pathname === '/apple/lookup') return json({ results: [{ wrapperType: 'collection' }, ...p.get('id').split(',').map(Number).flatMap((collectionId) => ['Dalawa', 'Unang Kanta'].map((trackName, i) => ({ wrapperType: 'track', kind: 'song', collectionId, trackName, discNumber: 1, trackNumber: 2 - i, artistName: i ? 'Alon' : 'Alon & Bato', trackTimeMillis: 200000 })))] });
     if (url.pathname === '/mb/artist') {
       const q = p.get('query');
       return json({ artists: q === 'Bato' ? [
@@ -174,12 +174,13 @@ test('discographies: right artist only, albums grouped, nothing doubled', { skip
 
 test('Apple catalog: right artist, exact dates, YouTube tracklists completed, new albums daily', { skip }, async () => {
   assert.deepEqual(await appleMusic.findArtists(), { checked: 4, found: 1 });
-  assert.deepEqual(await appleMusic.newReleases(), { artists: 1, added: 1, updated: 1 }, 'one new, one completed; duplicates and unreleased albums skipped');
+  assert.deepEqual(await appleMusic.newReleases(), { artists: 1, added: 2, updated: 1 }, 'two new, one completed; duplicates and unreleased albums skipped');
   const b = await get('/api/public/releases/alon-bagyo');
   assert.deepEqual([b.release_date, b.kind, b.apple_url, b.cover], ['2026-12-01', 'album', 'https://music.apple.com/ph/album/x/1', 'https://is1-ssl.mzstatic.com/a/600x600bb.jpg']);
   assert.deepEqual(b.tracks.map((x) => x.title), ['Unang Kanta', 'Dalawa']);
   const d = await get('/api/public/releases/alon-dagat');
   assert.deepEqual([d.kind, d.release_date, d.tracks[0].youtube_id, d.tracks[0].producers[0].name], ['ep', '2020-05-03', 'song0000001', 'Kidlat'], 'keeps videos and producers');
+  assert.deepEqual([(await get('/api/public/releases/alon-luma')).release_date, (await get('/api/public/releases/alon-luma')).year], [null, null], 'a made-up date is left out');
   assert.equal((await appleMusic.newReleases()).artists, 0, 'once a day');
   apple = [album(9, 'Pinakabago', '2026-12-28'), ...apple];
   await db.query(`UPDATE apple_artists SET listed_at = now() - interval '1 day'`);
