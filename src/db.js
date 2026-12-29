@@ -19,4 +19,8 @@ export const pool = new pg.Pool({
   ssl: isLocal ? false : { rejectUnauthorized: true },
 });
 
+// The database closes idle connections when it sleeps. The pool opens new ones by itself, but
+// without this handler that ordinary event would crash the whole server.
+pool.on('error', (err) => console.error('Idle database connection closed:', err.message));
+
 export const query = (text, params) => pool.query(text, params);

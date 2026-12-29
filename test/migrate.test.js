@@ -27,3 +27,13 @@ test('applies once, skips when unchanged, and gives up on a held lock instead of
   setTimeout(() => holder.query('COMMIT').then(() => holder.release()), 3000);
   assert.equal(await migrate(), true, 'goes through once the lock is free');
 });
+
+test('a dropped idle connection doesn’t crash the server', { skip }, async () => {
+  const { rows: [{ pid }] } = await db.query('SELECT pg_backend_pid() AS pid');
+  const other = new (await import('pg')).default.Client({ connectionString: DB });
+  await other.connect();
+  await other.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database()');
+  await other.end();
+  await new Promise((r) => { setTimeout(r, 300); });
+  assert.notEqual((await db.query('SELECT pg_backend_pid() AS pid')).rows[0].pid, pid);
+});
