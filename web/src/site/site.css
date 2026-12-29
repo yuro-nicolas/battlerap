@@ -1496,3 +1496,8 @@ button.pill:hover { border-color: var(--text); }
   .tr-side { height: 240px; min-height: 0; }
   .tr-popup p { font-size: 1.125rem; }
 }
+
+.battle-summary { max-width: 68ch; }
+.battle-summary p + p { margin-top: 4px; color: var(--muted); font-size: 0.875rem; }
+.mentions-more { margin-top: 12px; }
+.track-producers { color: var(--muted); font-size: 0.875rem; }

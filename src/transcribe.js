@@ -13,11 +13,11 @@ const dailySeconds = () => {
 };
 const quotaDay = "(now() AT TIME ZONE 'America/Los_Angeles')::date";
 
-async function secondsLeft() {
+export async function secondsLeft() {
   const { rows } = await query(`SELECT units FROM api_usage WHERE day = ${quotaDay} AND kind = $1`, [KIND]);
   return dailySeconds() - (rows[0]?.units ?? 0);
 }
-async function ask(req) {
+export async function ask(req) {
   const answer = await askVideo(req);
   await query(
     `INSERT INTO api_usage (day, kind, units) VALUES (${quotaDay}, $1, $2)
@@ -210,7 +210,7 @@ async function save(battleId, { lines, agreement, problems: found }) {
     const { rowCount } = await client.query(
       `INSERT INTO transcripts (battle_id, status, model, agreement, error) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (battle_id) DO UPDATE SET status = EXCLUDED.status, model = EXCLUDED.model, agreement = EXCLUDED.agreement,
-         error = EXCLUDED.error, attempts = transcripts.attempts + 1, ending_checked = false, updated_at = now()
+         error = EXCLUDED.error, attempts = transcripts.attempts + 1, ending_checked = false, analyzed_at = NULL, mentions_at = NULL, updated_at = now()
        WHERE transcripts.status = 'held'`,
       [battleId, found.length ? 'held' : 'draft', geminiModel(), agreement, found.join('; ') || null]);
     if (rowCount) {
@@ -265,7 +265,7 @@ export async function nextBattle(maxSeconds) {
 }
 
 /** Works through battles until the time, the daily budget or the list runs out. */
-export async function transcribeBattles({ until = Infinity, limit = 50, log = () => {} } = {}) {
+export async function transcribeBattles({ until = Infinity, limit = 50, log = () => {}, after = async () => {} } = {}) {
   const out = { done: 0, held: 0, stopped: null };
   const glossary = await learnedWords();
   let failuresInARow = 0;
@@ -285,6 +285,7 @@ export async function transcribeBattles({ until = Infinity, limit = 50, log = ()
     }
     await save(battle.id, result);
     if (result.lines.length) await markEndings({ log });
+    if (!result.problems.length) await after();
     out[result.problems.length ? 'held' : 'done'] += 1;
     log(result.problems.length ? `  held: ${battle.title} (${result.problems.join('; ')})` : `  done: ${battle.title}, ${result.lines.length} lines, ${Math.round(result.agreement * 100)}% match on the second listen`);
     if (failuresInARow >= 3) throw new Error(`Three battles in a row failed. Last reason: ${result.problems[0]}`);

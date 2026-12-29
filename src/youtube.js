@@ -83,6 +83,7 @@ export async function getVideos(ids) {
         viewCount: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : null,
         durationSeconds: parseDuration(v.contentDetails?.duration),
         channelId: v.snippet.channelId,
+        channelTitle: v.snippet.channelTitle,
         // 'upcoming' = a premiere or stream that hasn't aired yet; 'live' = airing now; 'none' = a normal video.
         live: v.snippet.liveBroadcastContent || 'none',
       });
@@ -108,6 +109,12 @@ export function parseVideoId(input) {
     id = url.searchParams.get('v') || url.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/)?.[1] || null;
   }
   return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+/** Ids of the 50 best matches for a search (100 units). */
+export async function searchVideoIds(q) {
+  const data = await call('search', { part: 'id', type: 'video', q, maxResults: 50 });
+  return (data.items || []).map((it) => it.id?.videoId).filter(Boolean);
 }
 
 // Search for videos (search.list costs 100 quota units), then fetch the details the

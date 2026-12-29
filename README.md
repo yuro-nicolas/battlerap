@@ -310,3 +310,13 @@ Deploy (Neon + Render + Vercel), then Phase 2: community submissions.
 - **Endings:** a text-only check finds where the last round ends, so judging and outros are their own part (rounds 99 and 98).
 - **Budget:** `TRANSCRIBE_DAILY_MINUTES` of video a day (default 420).
 - **Admin:** the Transcripts tab shows progress and can hide one.
+
+## Automatic facts and music
+
+After each transcript, `npm run transcribe` also reads it (`src/facts.js`):
+
+- **Winner:** read from the judging text, then confirmed by listening to the announcement again with the names swapped. Both agree: saved, with a link to that moment. Otherwise it goes to the Inbox. An existing result is never replaced.
+- **Summary** of two or three sentences, and **name-drops** of emcees, crews and releases.
+- **Events:** created when at least three battles of a league state the same event date in their titles or descriptions. Names and dates must appear in the text. Deleted events stay deleted.
+
+`npm run music` (`src/discography.js`, `.github/workflows/music.yml`) builds discographies: MusicBrainz first, then the songs distributors put on YouTube ("Artist - Topic" channels), whose descriptions state title, artists, album, year and producer. Same-named artists are only used when they are clearly the Philippine act. Confirmed channels, and YouTube links on emcee and crew pages, are re-read daily for new songs. YouTube searches stay within `YT_DISCOGRAPHY_DAILY_UNITS` (default 2500). Deleted releases stay deleted.

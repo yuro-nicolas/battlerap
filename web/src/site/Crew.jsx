@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { Status, n, useApi, useTitle } from './shared.jsx';
 import { BackLink } from './Tournament.jsx';
+import { Mentions } from './Mentions.jsx';
 import { ReleaseCard } from './Music.jsx';
 import { releaseQueue, usePlayer } from './player.jsx';
 
@@ -88,6 +89,7 @@ export default function Crew() {
           <div className="release-grid">{c.member_releases.map((r) => <ReleaseCard key={r.slug} release={r} />)}</div>
         </section>
       )}
+      <Mentions kind="crew" slug={c.slug} />
       <p className="fix-links"><Link to="/submit?type=other">Report a problem with this page</Link></p>
     </article>
   );

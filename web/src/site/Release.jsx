@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { Rail, Status, useApi, useTitle } from './shared.jsx';
 import { BackLink } from './Tournament.jsx';
+import { Mentions } from './Mentions.jsx';
 import { ReleaseCard } from './Music.jsx';
 import { releaseQueue, usePlayer, Vinyl } from './player.jsx';
 
@@ -69,6 +70,7 @@ export default function Release() {
                   <span className="track-body">
                     <span className="track-title">{t.title}</span>
                     {t.artists && <span className="track-artists"><Credits list={t.artists} /></span>}
+                    {t.producers && <span className="track-producers">Produced by <Credits list={t.producers} /></span>}
                   </span>
                   <span className="track-src">{t.youtube_id ? 'Full song' : t.spotify_url ? 'Spotify' : ''}</span>
                 </li>
@@ -77,6 +79,8 @@ export default function Release() {
           </ol>
         </section>
       )}
+
+      <Mentions kind="release" slug={r.slug} />
 
       {r.more.length > 0 && (
         <Rail title={`More from ${r.artists[0]?.name ?? r.artist}`}>

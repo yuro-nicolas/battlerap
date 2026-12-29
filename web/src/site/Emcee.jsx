@@ -1,4 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Mentions } from './Mentions.jsx';
 import { ReleaseCard } from './Music.jsx';
 import { BattleCard, Status, Thumb, compact, n, useApi, useTitle, year } from './shared.jsx';
 
@@ -92,6 +93,7 @@ export default function Emcee() {
             </p>
           )}
           {e.bio && <div className="profile-bio">{e.bio.split(/\n\s*\n/).map((para, i) => <p key={i}>{para}</p>)}</div>}
+          {!e.bio && e.auto_bio && <div className="profile-bio"><p>{e.auto_bio}</p></div>}
           {Object.keys(e.links || {}).length > 0 && (
             <p className="profile-links">
               {LINKS.filter(([k]) => e.links[k]).map(([k, label]) => (
@@ -165,6 +167,8 @@ export default function Emcee() {
             )}
           </section>
         )}
+
+        <Mentions kind="emcee" slug={e.slug} />
 
         <section>
           <h2 className="section-title">

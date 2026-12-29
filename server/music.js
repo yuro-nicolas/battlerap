@@ -122,7 +122,7 @@ export async function saveRelease(client, releaseId, input) {
     if (t.youtube_url && !ytId) throw new HttpError(400, `Track ${i + 1}: that YouTube link isn’t a video`);
     const lengthMs = Number(t.length_ms);
     tracks.push({
-      title: tTitle, artist: text(t.artist, 200), spotify: tSpotify, youtube: ytId,
+      title: tTitle, artist: text(t.artist, 200), producer: text(t.producer, 200), spotify: tSpotify, youtube: ytId,
       length: Number.isInteger(lengthMs) && lengthMs > 0 && lengthMs < 3600000 ? lengthMs : null,
       auto: Boolean(ytId) && t.youtube_auto === true, // stays "found automatically" until someone changes the link
       // When YouTube was last searched for it, so saving doesn't make the hourly job search again.
@@ -147,9 +147,9 @@ export async function saveRelease(client, releaseId, input) {
   await client.query('DELETE FROM tracks WHERE release_id = $1', [id]);
   for (const [i, t] of tracks.entries()) {
     await client.query(
-      `INSERT INTO tracks (release_id, position, title, artist, artist_keys, spotify_url, youtube_id, length_ms, youtube_auto, youtube_checked_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [id, i + 1, t.title, t.artist, keysOf(t.artist ?? ''), t.spotify, t.youtube, t.length, t.auto, t.checked]);
+      `INSERT INTO tracks (release_id, position, title, artist, artist_keys, spotify_url, youtube_id, length_ms, youtube_auto, youtube_checked_at, producer)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, i + 1, t.title, t.artist, keysOf(t.artist ?? ''), t.spotify, t.youtube, t.length, t.auto, t.checked, t.producer]);
   }
   await audit(client, releaseId ? 'edit_release' : 'add_release', 'release', id, { title, artist, tracks: tracks.length });
   const { rows: [r] } = await client.query('SELECT id, slug FROM releases WHERE id = $1', [id]);
@@ -269,8 +269,8 @@ export function musicRouter() {
   r.get('/releases/:slug', async (req, res) => {
     const { rows: [rel] } = await query(`SELECT r.*, ${COVER} FROM releases r WHERE r.slug = $1`, [req.params.slug]);
     if (!rel) throw new HttpError(404, 'Release not found');
-    const { rows: tracks } = await query('SELECT position, title, artist, spotify_url, youtube_id FROM tracks WHERE release_id = $1 ORDER BY position', [rel.id]);
-    const link = await linker([...splitCredits(rel.artist), ...tracks.flatMap((t) => splitCredits(t.artist))]);
+    const { rows: tracks } = await query('SELECT position, title, artist, spotify_url, youtube_id, producer FROM tracks WHERE release_id = $1 ORDER BY position', [rel.id]);
+    const link = await linker([...splitCredits(rel.artist), ...tracks.flatMap((t) => [...splitCredits(t.artist), ...splitCredits(t.producer)])]);
     const { id, artist_keys: _k, cover_version: _v, cover_url: _c, ...rest } = rel;
     // More from the same main artist.
     const more = (await query(
@@ -279,7 +279,7 @@ export function musicRouter() {
     res.json({
       ...rest,
       artists: credits(link, rel.artist),
-      tracks: tracks.map((t) => ({ ...t, artists: t.artist ? credits(link, t.artist) : null })),
+      tracks: tracks.map((t) => ({ ...t, artists: t.artist ? credits(link, t.artist) : null, producers: t.producer ? credits(link, t.producer) : null })),
       more,
     });
   });
@@ -418,7 +418,7 @@ export function musicAdminRouter() {
                                          FROM releases r WHERE r.id = $1`, [id(req.params.id)]);
     if (!rel) throw new HttpError(404, 'Release not found');
     const { rows: tracks } = await query(
-      'SELECT title, artist, spotify_url, youtube_id, length_ms, youtube_auto, youtube_checked_at FROM tracks WHERE release_id = $1 ORDER BY position', [rel.id]);
+      'SELECT title, artist, producer, spotify_url, youtube_id, length_ms, youtube_auto, youtube_checked_at FROM tracks WHERE release_id = $1 ORDER BY position', [rel.id]);
     res.json({ ...rel, tracks: tracks.map((t) => ({ ...t, youtube_url: t.youtube_id ? `https://www.youtube.com/watch?v=${t.youtube_id}` : '' })) });
   });
   r.post('/releases', async (req, res) => res.status(201).json(await tx((c) => saveRelease(c, null, req.body ?? {}))));
@@ -426,10 +426,10 @@ export function musicAdminRouter() {
   r.delete('/releases/:id', async (req, res) => {
     await tx(async (c) => {
       const rid = id(req.params.id);
-      const { rowCount } = await c.query('DELETE FROM releases WHERE id = $1', [rid]);
-      if (!rowCount) throw new HttpError(404, 'Release not found');
+      const { rows: gone } = await c.query('DELETE FROM releases WHERE id = $1 RETURNING title, artist', [rid]);
+      if (!gone.length) throw new HttpError(404, 'Release not found');
       await c.query('DELETE FROM images WHERE owner = $1', [`release:${rid}`]);
-      await audit(c, 'delete_release', 'release', rid);
+      await audit(c, 'delete_release', 'release', rid, gone[0]); // remembered, so it isn't added again automatically
     });
     res.json({ ok: true });
   });

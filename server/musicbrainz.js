@@ -42,6 +42,7 @@ export async function searchArtists(q) {
   return (data.artists || []).map((a) => ({
     id: a.id, name: a.name, disambiguation: a.disambiguation || null, type: a.type || null,
     country: a.country || null, area: a.area?.name || null, since: yearOf(a['life-span']?.begin),
+    tags: (a.tags || []).map((t) => t.name),
   }));
 }
 

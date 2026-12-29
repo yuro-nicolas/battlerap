@@ -87,8 +87,9 @@ export default function Battle() {
           </p>
           {winner && (
             <p className="result">
-              Won by <SideNames members={winner.members} />.{' '}
-              {b.result_source_url && <a href={b.result_source_url} target="_blank" rel="noreferrer">Source</a>}
+              Won by <SideNames members={winner.members} />{b.votes ? `, ${b.votes}` : ''}.{' '}
+              {b.result_source_url && <a href={b.result_source_url} target="_blank" rel="noreferrer">{b.result_auto ? 'Hear the decision' : 'Source'}</a>}
+              {b.result_auto && <span className="tr-note"> Read from the video by AI.</span>}
             </p>
           )}
           <p className="fix-links">
@@ -105,6 +106,13 @@ export default function Battle() {
           )}
         </div>
       </header>
+
+      {b.summary && (
+        <div className="battle-summary">
+          <p>{b.summary}</p>
+          <p>Summary written by AI from the transcript.</p>
+        </div>
+      )}
 
       {has && options.view === 'full' && <FullTranscript lines={lines} turns={turns} index={index} names={names} rounds={options.rounds} onSeek={seek} />}
 

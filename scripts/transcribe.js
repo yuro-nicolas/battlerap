@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import { pool } from '../src/db.js';
 import { judgeFixes, markEndings, transcribeBattles } from '../src/transcribe.js';
+import { analyzeTranscripts, findMentions, readEvents } from '../src/facts.js';
 import { acceptSubmission } from '../server/submissions.js';
 
 if (!process.env.GEMINI_API_KEY) {
@@ -14,9 +15,21 @@ try {
   const f = await judgeFixes({ accept: acceptSubmission, log });
   console.log(`Fan fixes: ${f.applied} applied, ${f.left} left in the Inbox.`);
   await markEndings({ log });
+  // Winner, summary and name-drops, right after each transcript.
+  const facts = async () => {
+    try { await analyzeTranscripts({ log }); await findMentions({ log }); } catch (err) {
+      if (!err.quota) throw err;
+      log(`  the rest waits for the next run: ${err.message}`);
+    }
+  };
+  await facts();
   const minutes = Number(process.env.TRANSCRIBE_RUN_MINUTES ?? 20);
-  const r = await transcribeBattles({ until: Date.now() + minutes * 60_000, limit: Number(process.argv[2]) || 50, log });
+  const r = await transcribeBattles({ until: Date.now() + minutes * 60_000, limit: Number(process.argv[2]) || 50, log, after: facts });
   console.log(`Transcripts: ${r.done} published, ${r.held} held back (${r.stopped ?? 'reached the limit'}).`);
+  try { console.log(`Events: ${await readEvents({ log })} added.`); } catch (err) {
+    if (!err.quota) throw err;
+    console.log('Events wait for the next run: Gemini is busy.');
+  }
 } catch (err) {
   console.error(err.message);
   process.exitCode = 1;

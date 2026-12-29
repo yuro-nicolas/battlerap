@@ -353,3 +353,42 @@ CREATE TABLE IF NOT EXISTS transcript_lines (
 );
 -- Whether the end of the last round has been looked for. Lines after it get round 99 (judging) or 98 (outro).
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS ending_checked BOOLEAN NOT NULL DEFAULT false;
+
+-- What the transcripts tell us: who won, a short summary, and who or what gets named.
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS result_auto BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE battles ADD COLUMN IF NOT EXISTS votes TEXT;
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS summary TEXT;
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMPTZ;
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS mentions_at TIMESTAMPTZ;
+-- `ok` = false remembers a word that only looks like a name (Batas the emcee, "batas" the law).
+CREATE TABLE IF NOT EXISTS mentions (
+  line_id    INT NOT NULL REFERENCES transcript_lines(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('emcee', 'crew', 'release')),
+  target_id  INT NOT NULL,
+  ok         BOOLEAN NOT NULL,
+  PRIMARY KEY (line_id, kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS mentions_target ON mentions (kind, target_id) WHERE ok;
+
+-- Events read from video descriptions.
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS event_json JSONB;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS event_checked_at TIMESTAMPTZ;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT false;
+
+-- Automatic discographies.
+ALTER TABLE emcees ADD COLUMN IF NOT EXISTS mb_checked_at TIMESTAMPTZ;
+ALTER TABLE emcees ADD COLUMN IF NOT EXISTS yt_music_checked_at TIMESTAMPTZ;
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS mb_checked_at TIMESTAMPTZ;
+ALTER TABLE crews ADD COLUMN IF NOT EXISTS yt_music_checked_at TIMESTAMPTZ;
+ALTER TABLE releases ADD COLUMN IF NOT EXISTS auto_source TEXT;
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS producer TEXT;
+CREATE TABLE IF NOT EXISTS music_channels (
+  key          TEXT PRIMARY KEY,     -- channel id + owner
+  channel_id   TEXT NOT NULL,
+  owner_kind   TEXT NOT NULL CHECK (owner_kind IN ('emcee', 'crew')),
+  owner_id     INT NOT NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('topic', 'shared', 'official')),
+  verdict      TEXT NOT NULL CHECK (verdict IN ('yes', 'no', 'unsure')),
+  listed_at    TIMESTAMPTZ,          -- when its uploads were last read
+  checked_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);

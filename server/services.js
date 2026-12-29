@@ -226,6 +226,8 @@ export async function mergeEmcees(client, keepId, mergeId) {
   await client.query(
     `UPDATE emcee_photos SET emcee_id = $1 WHERE emcee_id = $2 AND NOT EXISTS (SELECT 1 FROM emcee_photos WHERE emcee_id = $1)`,
     [keepId, mergeId]);
+  await client.query(`INSERT INTO mentions (line_id, kind, target_id, ok) SELECT line_id, kind, $1, ok FROM mentions WHERE kind = 'emcee' AND target_id = $2 ON CONFLICT DO NOTHING`, [keepId, mergeId]);
+  await client.query(`DELETE FROM mentions WHERE kind = 'emcee' AND target_id = $1`, [mergeId]);
   await client.query('DELETE FROM emcees WHERE id = $1', [mergeId]);
   await audit(client, 'merge', 'emcee', keepId, { merged: merge }, { kept: keep.display_name, battles_moved: moved.rowCount });
   return { battlesMoved: moved.rowCount };
@@ -533,7 +535,7 @@ export async function createLeague(client, rawName) {
  * Records who won a battle. `winnerSide` is the side number (1, 2…), or null to clear the result.
  * A result always needs a link to proof; it defaults to the battle's own video, where the judges announce it.
  */
-export async function setBattleResult(client, battleId, { winnerSide, sourceUrl }) {
+export async function setBattleResult(client, battleId, { winnerSide, sourceUrl, auto = false, votes = null, onlyIfEmpty = false }) {
   const { rows } = await client.query(
     `SELECT b.id, b.winner_side, b.result_source_url, v.youtube_video_id,
             (SELECT max(side) FROM battle_participants WHERE battle_id = b.id) AS sides
@@ -542,6 +544,7 @@ export async function setBattleResult(client, battleId, { winnerSide, sourceUrl 
   );
   const b = rows[0];
   if (!b) throw new HttpError(404, 'Battle not found');
+  if (onlyIfEmpty && b.winner_side) return { winner_side: b.winner_side, result_source_url: b.result_source_url };
   let side = null;
   let source = null;
   if (winnerSide !== null && winnerSide !== undefined) {
@@ -551,10 +554,11 @@ export async function setBattleResult(client, battleId, { winnerSide, sourceUrl 
     if (!source) throw new HttpError(400, 'Add a link that shows the result');
     if (!/^https:\/\/\S+$/.test(source) || source.length > 500) throw new HttpError(400, 'The proof link must be a full https:// link');
   }
-  await client.query('UPDATE battles SET winner_side = $2, result_source_url = $3 WHERE id = $1', [battleId, side, source]);
+  await client.query('UPDATE battles SET winner_side = $2, result_source_url = $3, result_auto = $4, votes = $5 WHERE id = $1',
+    [battleId, side, source, auto && side !== null, side ? votes : null]);
   await audit(client, side ? 'set_result' : 'clear_result', 'battle', battleId,
     { winner_side: b.winner_side, result_source_url: b.result_source_url },
-    { winner_side: side, result_source_url: source });
+    { winner_side: side, result_source_url: source, auto });
   return { winner_side: side, result_source_url: source };
 }
 

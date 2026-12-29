@@ -99,6 +99,20 @@ function teamWith(name, profiles) {
 
 const roundLabel = (round) => (round === 1 ? 'Final' : round === 2 ? 'Semifinals' : round === 3 ? 'Quarterfinals' : `Round of ${2 ** round}`);
 
+/** A profile text built only from the archive's own numbers, for emcees without a written bio. */
+function autoBio(emcee, battles, leagues, dated) {
+  const names = leagues.sort((a, b) => b.battles - a.battles).map((l) => l.name);
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} other leagues`] : names;
+  const list = shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0];
+  const first = dated.length ? new Date(dated.at(-1)).getFullYear() : null;
+  const top = battles.filter((b) => Number(b.view_count) > 0).sort((a, b) => Number(b.view_count) - Number(a.view_count))[0];
+  const rivals = top?.sides.filter((s) => s.side !== top.my_side).flatMap((s) => s.members.map((m) => m.name)).join(' and ');
+  return [
+    `${emcee.name} has ${battles.length === 1 ? 'one battle' : `${battles.length} battles`} on record${list ? ` in ${list}` : ''}${first ? `, ${battles.length === 1 ? 'from' : 'going back to'} ${first}` : ''}.`,
+    battles.length > 1 && rivals ? `The most watched is against ${rivals}, with ${new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(Number(top.view_count))} views.` : '',
+  ].filter(Boolean).join(' ');
+}
+
 export function publicRouter() {
   const r = Router();
   r.use(publicSubmissionsRouter());
@@ -185,7 +199,8 @@ export function publicRouter() {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw new HttpError(404, 'Battle not found');
     const { rows } = await query(
-      `SELECT ${BATTLE_FIELDS}, b.result_source_url, v.title AS video_title
+      `SELECT ${BATTLE_FIELDS}, b.result_source_url, b.result_auto, b.votes, v.title AS video_title,
+              (SELECT t.summary FROM transcripts t WHERE t.battle_id = b.id AND t.status = 'draft') AS summary
        ${BATTLE_FROM} WHERE b.id = $1 AND b.status = 'published'`,
       [id],
     );
@@ -228,6 +243,23 @@ export function publicRouter() {
        JOIN battles b ON b.id = l.battle_id AND b.status = 'published'
        WHERE l.battle_id = $1 ORDER BY l.position`, [Number.isInteger(id) && id > 0 && id < 2 ** 31 ? id : 0]);
     res.json({ lines: rows });
+  });
+
+  // Where an emcee, crew or release gets named in battles.
+  r.get('/mentions/:kind/:slug', async (req, res) => {
+    const table = { emcee: 'emcees', crew: 'crews', release: 'releases' }[req.params.kind];
+    if (!table) throw new HttpError(404, 'Not found');
+    const { rows } = await query(
+      `SELECT DISTINCT ON (b.id) b.id AS battle_id, b.title, b.battle_date, l.text, l.start_seconds AS at,
+              (SELECT string_agg(e.display_name, ' & ' ORDER BY e.display_name) FROM battle_participants bp
+               JOIN emcees e ON e.id = bp.emcee_id WHERE bp.battle_id = b.id AND bp.side = l.side) AS speaker
+       FROM ${table} x JOIN mentions m ON m.kind = $2 AND m.target_id = x.id AND m.ok
+       JOIN transcript_lines l ON l.id = m.line_id
+       JOIN transcripts t ON t.battle_id = l.battle_id AND t.status = 'draft'
+       JOIN battles b ON b.id = l.battle_id AND b.status = 'published'
+       WHERE x.slug = $1 ORDER BY b.id, l.position`, [req.params.slug, req.params.kind]);
+    rows.sort((a, b) => new Date(b.battle_date ?? 0) - new Date(a.battle_date ?? 0));
+    res.json({ battles: rows.length, items: rows.slice(0, 12) });
   });
 
   // Search inside what was said, across every battle.
@@ -340,6 +372,7 @@ export function publicRouter() {
     res.json({
       ...emcee,
       id: undefined,
+      auto_bio: emcee.bio ? null : autoBio(emcee, list, Object.values(leagueCounts), dated),
       battles: list,
       stats: {
         battles: list.length,
